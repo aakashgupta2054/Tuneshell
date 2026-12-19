@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="obsidian_bg">#FF0B0B0F</color>
+    <color name="obsidian_surface">#FF13131A</color>
+    <color name="sonic_crimson">#FFFF2E54</color>
+    <color name="shield_mint">#FF19E6A8</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+</resources>

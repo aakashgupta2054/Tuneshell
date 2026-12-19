@@ -1,0 +1,6 @@
+{
+  "name": "TuneShell",
+  "description": "A dedicated YouTube Music browser with integrated ad blocking, background audio playback controls, and a floating mini player.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

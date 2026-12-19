@@ -1,0 +1,100 @@
+<resources>
+    <string name="app_name">TuneShell</string>
+
+    <!-- Navigation & Header -->
+    <string name="domain_lock_label">music.youtube.com</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_forward">Navigate forward</string>
+    <string name="cd_reload">Reload page</string>
+    <string name="cd_shield">Ad blocker shield</string>
+    <string name="cd_pip">Enter floating picture-in-picture</string>
+    <string name="cd_settings">Browser settings</string>
+    <string name="cd_expand_player">Expand now playing controls</string>
+    <string name="cd_collapse_player">Close now playing controls</string>
+    <string name="cd_toggle_float">Toggle floating mini player</string>
+    <string name="cd_album_art">Current track album artwork</string>
+    <string name="cd_close">Close</string>
+
+    <!-- Playback Controls -->
+    <string name="cd_play">Play</string>
+    <string name="cd_pause">Pause</string>
+    <string name="cd_previous">Previous track</string>
+    <string name="cd_next">Next track</string>
+    <string name="cd_mute">Mute audio</string>
+    <string name="cd_unmute">Unmute audio</string>
+    <string name="cd_replay_10">Rewind 10 seconds</string>
+    <string name="cd_forward_10">Forward 10 seconds</string>
+    <string name="player_idle_title">Ready to stream</string>
+    <string name="player_idle_subtitle">Pick any track in YouTube Music</string>
+    <string name="now_playing_label">NOW PLAYING</string>
+    <string name="ad_skipped_badge">AD SKIPPED</string>
+    <string name="background_audio_active">Background audio ready</string>
+
+    <!-- Notification -->
+    <string name="notification_channel_name">Music Playback</string>
+    <string name="notification_channel_description">Controls for background YouTube Music playback</string>
+    <string name="notification_action_prev">Previous</string>
+    <string name="notification_action_play">Play</string>
+    <string name="notification_action_pause">Pause</string>
+    <string name="notification_action_next">Next</string>
+    <string name="notification_action_stop">Stop</string>
+
+    <!-- Ad Blocker Sheet -->
+    <string name="shield_title">Ad Shield</string>
+    <string name="shield_subtitle">Custom network &amp; DOM filtering for YouTube Music</string>
+    <string name="shield_status_active">Protection Active</string>
+    <string name="shield_status_paused">Protection Paused</string>
+    <string name="shield_stat_session">This session</string>
+    <string name="shield_stat_total">All-time blocked</string>
+    <string name="shield_toggle_master">Block Ads &amp; Trackers</string>
+    <string name="shield_toggle_cosmetic">Hide Upsell &amp; Banner Ads</string>
+    <string name="shield_toggle_autoskip">Auto-Skip Audio &amp; Video Ads</string>
+    <string name="shield_custom_rules_title">Custom Block Rules</string>
+    <string name="shield_custom_rule_hint">Domain or URL pattern (e.g. promo.example.com)</string>
+    <string name="shield_add_rule">Add</string>
+    <string name="shield_recent_title">Recently Blocked</string>
+    <string name="shield_recent_empty">No ad or tracker requests intercepted yet.</string>
+    <string name="shield_custom_empty">Add custom domains or path patterns to block them immediately.</string>
+    <string name="shield_reset_stats">Reset Counter</string>
+
+    <!-- Settings Sheet -->
+    <string name="settings_title">Browser Controls</string>
+    <string name="settings_quick_nav">Quick Jump</string>
+    <string name="shortcut_home">Home</string>
+    <string name="shortcut_explore">Explore</string>
+    <string name="shortcut_library">Library</string>
+    <string name="shortcut_search">Search</string>
+    <string name="settings_background_play">Background Audio</string>
+    <string name="settings_background_play_desc">Keep music playing when switching apps or locking screen</string>
+    <string name="settings_auto_pip">Auto-Float on Exit</string>
+    <string name="settings_auto_pip_desc">Enter Picture-in-Picture mini player when leaving while playing</string>
+    <string name="settings_floating_player">Floating Mini Player</string>
+    <string name="settings_floating_player_desc">Float a draggable mini player over the browser instead of docking</string>
+    <string name="settings_desktop_mode">Desktop User-Agent</string>
+    <string name="settings_desktop_mode_desc">Request full desktop YouTube Music web interface</string>
+    <string name="settings_keep_screen_on">Keep Screen Awake</string>
+    <string name="settings_keep_screen_on_desc">Prevent display dimming while browsing music</string>
+    <string name="settings_clear_cache">Clear Cache</string>
+    <string name="settings_clear_cache_desc">Refresh cached assets without signing out</string>
+    <string name="settings_strict_lock_note">TuneShell is strictly locked to music.youtube.com and Google sign-in endpoints. External links are automatically blocked.</string>
+
+    <!-- Expanded Player Extras -->
+    <string name="sleep_timer_label">Sleep Timer</string>
+    <string name="speed_label">Playback Speed</string>
+    <string name="mode_floating">Float Card</string>
+    <string name="mode_docked">Dock Bar</string>
+    <string name="action_pip">System PiP</string>
+
+    <!-- Messages -->
+    <string name="msg_external_blocked">Locked to YouTube Music — external link blocked</string>
+    <string name="msg_cache_cleared">Browser cache cleared</string>
+    <string name="msg_rule_added">Block rule added</string>
+    <string name="msg_rule_invalid">Enter a valid domain or path pattern</string>
+    <string name="msg_pip_unavailable">Picture-in-Picture is not supported on this device</string>
+    <string name="msg_sleep_timer_set">Sleep timer set for %1$d min</string>
+    <string name="msg_sleep_timer_off">Sleep timer cancelled</string>
+    <string name="msg_offline">No internet connection. Reconnect to stream YouTube Music.</string>
+    <string name="action_retry">Retry</string>
+    <string name="msg_enable_notifications">Enable notifications for lock-screen media controls</string>
+    <string name="action_allow">Allow</string>
+</resources>
