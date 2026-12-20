@@ -12,8 +12,6 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -45,37 +43,13 @@ class MusicPlaybackService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var mediaSession: MediaSession
     private lateinit var notificationManager: NotificationManager
-    private lateinit var audioManager: AudioManager
     private var wakeLock: PowerManager.WakeLock? = null
-    private var audioFocusRequest: AudioFocusRequest? = null
     private var artworkJob: Job? = null
     private var currentArtworkUrl: String = ""
     private var currentArtworkBitmap: Bitmap? = null
+    private var cachedDefaultArtwork: Bitmap? = null
     private var currentTrack: TrackInfo = TrackInfo()
     private var isForegroundStarted = false
-    private var resumeOnFocusGain = false
-
-    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                resumeOnFocusGain = false
-                WebViewController.pause()
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                resumeOnFocusGain = currentTrack.isPlaying
-                WebViewController.pause()
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                // Keep playing quietly; browser audio stays uninterrupted
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                if (resumeOnFocusGain) {
-                    resumeOnFocusGain = false
-                    WebViewController.play()
-                }
-            }
-        }
-    }
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -88,7 +62,6 @@ class MusicPlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         createNotificationChannel()
         initWakeLock()
         initMediaSession()
@@ -98,7 +71,9 @@ class MusicPlaybackService : Service() {
             WebViewController.trackState.collectLatest { track ->
                 val wasPlaying = currentTrack.isPlaying
                 currentTrack = track
-                updateAudioFocusAndWakeLock(track.isPlaying, wasPlaying)
+                // Chromium WebView manages Android AudioFocus natively for HTML5 media.
+                // Requesting separate focus here causes WebView and Service to pause each other!
+                updateWakeLock(track.isPlaying, wasPlaying)
                 fetchArtworkIfNeeded(track.artworkUrl)
                 updateMediaSession(track)
                 if (track.hasMedia || track.isPlaying) {
@@ -134,7 +109,6 @@ class MusicPlaybackService : Service() {
 
     override fun onDestroy() {
         artworkJob?.cancel()
-        releaseAudioFocus()
         releaseWakeLock()
         runCatching { unregisterReceiver(noisyReceiver) }
         mediaSession.isActive = false
@@ -180,45 +154,11 @@ class MusicPlaybackService : Service() {
         }
     }
 
-    private fun updateAudioFocusAndWakeLock(isPlaying: Boolean, wasPlaying: Boolean) {
+    private fun updateWakeLock(isPlaying: Boolean, wasPlaying: Boolean) {
         if (isPlaying && !wasPlaying) {
-            requestAudioFocus()
             acquireWakeLock()
         } else if (!isPlaying && wasPlaying) {
             releaseWakeLock()
-        }
-    }
-
-    private fun requestAudioFocus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
-                .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener(audioFocusListener)
-                .build()
-                .also { audioFocusRequest = it }
-            audioManager.requestAudioFocus(req)
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(
-                audioFocusListener,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN,
-            )
-        }
-    }
-
-    private fun releaseAudioFocus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(audioFocusListener)
         }
     }
 
@@ -291,8 +231,12 @@ class MusicPlaybackService : Service() {
         mediaSession.setMetadata(metaBuilder.build())
     }
 
-    private fun defaultArtwork(): Bitmap? =
-        runCatching { BitmapFactory.decodeResource(resources, R.drawable.art_default_album_1797673573131) }.getOrNull()
+    private fun defaultArtwork(): Bitmap? {
+        cachedDefaultArtwork?.let { return it }
+        return runCatching {
+            BitmapFactory.decodeResource(resources, R.drawable.art_default_album_1797673573131)
+        }.getOrNull()?.also { cachedDefaultArtwork = it }
+    }
 
     private fun postOrUpdateNotification(track: TrackInfo) {
         val notification = buildNotification(track)

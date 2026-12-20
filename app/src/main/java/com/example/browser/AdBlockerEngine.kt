@@ -109,14 +109,49 @@ class AdBlockerEngine(
     companion object {
         const val HOME_URL = "https://music.youtube.com/"
 
-        fun emptyResponse(): WebResourceResponse = WebResourceResponse(
-            "text/plain",
-            "utf-8",
-            200,
-            "OK",
-            mapOf("Cache-Control" to "no-store"),
-            ByteArrayInputStream(ByteArray(0)),
-        )
+        fun blockedResponseFor(url: String): WebResourceResponse {
+            val lower = url.lowercase(Locale.ROOT)
+            return when {
+                lower.contains("/youtubei/") || lower.contains(".json") || lower.contains("get_midroll_info") -> {
+                    WebResourceResponse(
+                        "application/json",
+                        "utf-8",
+                        200,
+                        "OK",
+                        mapOf("Cache-Control" to "no-store"),
+                        ByteArrayInputStream("{}".toByteArray(Charsets.UTF_8)),
+                    )
+                }
+                lower.contains(".js") -> {
+                    WebResourceResponse(
+                        "application/javascript",
+                        "utf-8",
+                        200,
+                        "OK",
+                        mapOf("Cache-Control" to "no-store"),
+                        ByteArrayInputStream("/* blocked */".toByteArray(Charsets.UTF_8)),
+                    )
+                }
+                lower.contains(".css") -> {
+                    WebResourceResponse(
+                        "text/css",
+                        "utf-8",
+                        200,
+                        "OK",
+                        mapOf("Cache-Control" to "no-store"),
+                        ByteArrayInputStream(ByteArray(0)),
+                    )
+                }
+                else -> WebResourceResponse(
+                    "text/plain",
+                    "utf-8",
+                    200,
+                    "OK",
+                    mapOf("Cache-Control" to "no-store"),
+                    ByteArrayInputStream(ByteArray(0)),
+                )
+            }
+        }
 
         fun normalizeRule(raw: String): String? {
             val trimmed = raw.trim().lowercase(Locale.ROOT)
@@ -176,6 +211,10 @@ class AdBlockerEngine(
             "moatads.com",
             "advertising.com",
             "adnxs.com",
+            "fundingchoicesmessages.google.com",
+            "imasdk.googleapis.com",
+            "2mdn.net",
+            "innovid.com",
         )
 
         private val BLOCKED_PATH_PATTERNS = listOf(
@@ -186,11 +225,13 @@ class AdBlockerEngine(
             "/get_midroll_info",
             "/youtubei/v1/log_event",
             "/youtubei/v1/player/ad_break",
-            "/youtubei/v1/feedback",
             "ad_type=",
             "adformat=",
             "&adurl=",
             "?adurl=",
+            "&oad=",
+            "?oad=",
+            "ctier=l",
             "/pcs/activeview",
             "doubleclick",
         )

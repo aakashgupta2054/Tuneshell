@@ -2,53 +2,68 @@ package com.example.browser
 
 /**
  * JavaScript payload injected into music.youtube.com to:
- * 1) Hide ad banners, promo overlays, and upsell dialogs
- * 2) Auto-mute & fast-forward/skip audio/video ad breaks
- * 3) Prevent background visibility pauses & "Are you still listening?" timeouts
- * 4) Sync live track metadata, playback state, and progress back to native Kotlin MediaSession
+ * 1) Strip adPlacements, playerAds, and adSlots from player JSON payloads (JSON.parse, fetch, ytInitialPlayerResponse)
+ * 2) Hide desktop & mobile ad banners, promoted cards, and upsell dialogs
+ * 3) Auto-mute & fast-forward/skip audio/video ad breaks and resume playback cleanly
+ * 4) Keep background audio alive (visibility + focus patches + auto-confirm prompts)
+ * 5) Sync live track metadata, playback state, and progress back to native Kotlin MediaSession
  */
 object YouTubeMusicScripts {
 
     fun buildBootstrapScript(
+        adBlockEnabled: Boolean,
         cosmeticFilterEnabled: Boolean,
         autoSkipEnabled: Boolean,
         backgroundAudioEnabled: Boolean,
     ): String = """
         (function() {
             const CONFIG = {
+                adBlock: $adBlockEnabled,
                 cosmeticFilter: $cosmeticFilterEnabled,
                 autoSkip: $autoSkipEnabled,
                 backgroundKeepAlive: $backgroundAudioEnabled
             };
             window.__tuneShellConfig = CONFIG;
 
-            // --- 1. Cosmetic Ad & Upsell CSS ---
+            // --- 1. Cosmetic Ad & Upsell CSS (Desktop + Mobile YT Music) ---
             const STYLE_ID = 'tuneshell-shield-css';
             let existingStyle = document.getElementById(STYLE_ID);
             if (CONFIG.cosmeticFilter) {
                 const css = `
                     ytmusic-mealbar-promo-renderer,
                     ytmusic-statement-banner-renderer,
-                    ytmusic-popup-container tp-yt-paper-dialog.ytmusic-popup-container:has(ytmusic-mealbar-promo-renderer),
                     ytmusic-fullbleed-ad-renderer,
                     ytmusic-ad-slot-renderer,
+                    ytmusic-promoted-sparkles-text-search-renderer,
+                    ytmusic-upsell-dialog-renderer,
+                    ytmusic-popup-container tp-yt-paper-dialog:has(ytmusic-mealbar-promo-renderer),
+                    ytmusic-popup-container tp-yt-paper-dialog:has(ytmusic-upsell-dialog-renderer),
                     ytd-ad-slot-renderer,
                     ytd-banner-promo-renderer,
                     ytd-in-feed-ad-layout-renderer,
+                    ytm-promoted-sparkles-web-renderer,
+                    ytm-promoted-video-renderer,
+                    ytm-companion-ad-renderer,
+                    ytm-mealbar-promo-renderer,
+                    ytm-statement-banner-renderer,
                     .ytp-ad-overlay-container,
                     .ytp-ad-message-container,
                     .ytp-ad-module,
+                    .ytp-ad-preview-container,
+                    .ytp-ad-player-overlay,
+                    .ytp-ad-player-overlay-layout,
+                    .ytp-ad-text-overlay,
                     #masthead-ad,
                     #player-ads,
                     .ad-container,
-                    .video-ads,
-                    ytmusic-upsell-dialog-renderer {
+                    .video-ads {
                         display: none !important;
                         visibility: hidden !important;
                         height: 0 !important;
+                        max-height: 0 !important;
+                        overflow: hidden !important;
                         pointer-events: none !important;
                     }
-                    /* Subtle visual polish for embedded viewport */
                     html, body {
                         overscroll-behavior-y: contain !important;
                     }
@@ -63,22 +78,161 @@ object YouTubeMusicScripts {
                 existingStyle.remove();
             }
 
-            // --- 2. Prevent Page Visibility Pausing for Background Audio ---
+            // --- 2. Prevent Page Visibility / Blur Pausing for Background Audio ---
             if (CONFIG.backgroundKeepAlive && !window.__tuneShellVisibilityPatched) {
                 window.__tuneShellVisibilityPatched = true;
                 try {
                     Object.defineProperty(document, 'hidden', { get: () => false, configurable: true });
                     Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
                     Object.defineProperty(document, 'webkitHidden', { get: () => false, configurable: true });
-                    document.addEventListener('visibilitychange', function(e) {
-                        if (window.__tuneShellConfig && window.__tuneShellConfig.backgroundKeepAlive) {
-                            e.stopImmediatePropagation();
-                        }
-                    }, true);
+                    Object.defineProperty(document, 'hasFocus', { value: () => true, configurable: true });
+                    ['visibilitychange', 'webkitvisibilitychange'].forEach(function(evtName) {
+                        document.addEventListener(evtName, function(e) {
+                            if (window.__tuneShellConfig && window.__tuneShellConfig.backgroundKeepAlive) {
+                                e.stopImmediatePropagation();
+                            }
+                        }, true);
+                    });
                 } catch (_) {}
             }
 
-            // --- 3. Install continuous observer loop once ---
+            // --- 3. Deep Player JSON Ad-Payload Stripper (install once) ---
+            if (!window.__tuneShellAdInterceptorInstalled) {
+                window.__tuneShellAdInterceptorInstalled = true;
+
+                let lastStripReport = 0;
+                function reportAdBlocked() {
+                    const now = Date.now();
+                    if (now - lastStripReport > 1200) {
+                        lastStripReport = now;
+                        try {
+                            if (window.TuneShellBridge && window.TuneShellBridge.onAdSkipped) {
+                                window.TuneShellBridge.onAdSkipped();
+                            }
+                        } catch (_) {}
+                    }
+                }
+
+                const AD_KEYS = ['adPlacements', 'playerAds', 'adSlots', 'adBreakHeartbeatParams', 'adBreakParams'];
+                function stripAdsFromObject(obj, depth) {
+                    if (!obj || typeof obj !== 'object' || depth > 4) return false;
+                    let stripped = false;
+                    for (let i = 0; i < AD_KEYS.length; i++) {
+                        const key = AD_KEYS[i];
+                        if (Object.prototype.hasOwnProperty.call(obj, key)) {
+                            const val = obj[key];
+                            if (Array.isArray(val) && val.length > 0) {
+                                obj[key] = [];
+                                stripped = true;
+                            } else if (val && typeof val === 'object') {
+                                delete obj[key];
+                                stripped = true;
+                            } else if (typeof val === 'string' && val.length > 0) {
+                                delete obj[key];
+                                stripped = true;
+                            }
+                        }
+                    }
+                    if (obj.playerResponse && typeof obj.playerResponse === 'object') {
+                        if (stripAdsFromObject(obj.playerResponse, depth + 1)) stripped = true;
+                    }
+                    if (obj.playbackTracking && typeof obj.playbackTracking === 'object') {
+                        if (obj.playbackTracking.ptrackingUrl) delete obj.playbackTracking.ptrackingUrl;
+                        if (obj.playbackTracking.atrUrl) delete obj.playbackTracking.atrUrl;
+                    }
+                    if (Array.isArray(obj.contents)) {
+                        for (let i = obj.contents.length - 1; i >= 0; i--) {
+                            const item = obj.contents[i];
+                            if (item && (
+                                item.adSlotRenderer ||
+                                item.promotedSparklesWebRenderer ||
+                                item.promotedVideoRenderer ||
+                                item.bannerPromoRenderer ||
+                                item.statementBannerRenderer
+                            )) {
+                                obj.contents.splice(i, 1);
+                                stripped = true;
+                            }
+                        }
+                    }
+                    return stripped;
+                }
+
+                // Clean any already-parsed initial player response
+                try {
+                    if (window.ytInitialPlayerResponse && window.__tuneShellConfig.adBlock) {
+                        if (stripAdsFromObject(window.ytInitialPlayerResponse, 0)) reportAdBlocked();
+                    }
+                    let _initialPlayerResp = window.ytInitialPlayerResponse;
+                    Object.defineProperty(window, 'ytInitialPlayerResponse', {
+                        configurable: true,
+                        get: function() { return _initialPlayerResp; },
+                        set: function(val) {
+                            if (window.__tuneShellConfig && window.__tuneShellConfig.adBlock && val && typeof val === 'object') {
+                                if (stripAdsFromObject(val, 0)) reportAdBlocked();
+                            }
+                            _initialPlayerResp = val;
+                        }
+                    });
+                } catch (_) {}
+
+                // Patch JSON.parse to scrub ad metadata from inline player configs
+                try {
+                    const origParse = JSON.parse;
+                    JSON.parse = function(text, reviver) {
+                        const result = origParse.call(this, text, reviver);
+                        if (window.__tuneShellConfig && window.__tuneShellConfig.adBlock && result && typeof result === 'object') {
+                            if (
+                                result.adPlacements || result.playerAds || result.adSlots ||
+                                (result.playerResponse && (result.playerResponse.adPlacements || result.playerResponse.playerAds))
+                            ) {
+                                if (stripAdsFromObject(result, 0)) reportAdBlocked();
+                            }
+                        }
+                        return result;
+                    };
+                } catch (_) {}
+
+                // Patch Response.prototype.json for /youtubei/v1/player and /next responses
+                try {
+                    const origJson = Response.prototype.json;
+                    Response.prototype.json = function() {
+                        const resp = this;
+                        return origJson.call(resp).then(function(data) {
+                            if (window.__tuneShellConfig && window.__tuneShellConfig.adBlock && data && typeof data === 'object') {
+                                if (stripAdsFromObject(data, 0)) reportAdBlocked();
+                            }
+                            return data;
+                        });
+                    };
+                } catch (_) {}
+
+                // Patch window.fetch to short-circuit ad_break & ads stats cleanly
+                try {
+                    const origFetch = window.fetch;
+                    window.fetch = function(input, init) {
+                        const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+                        if (window.__tuneShellConfig && window.__tuneShellConfig.adBlock && url) {
+                            const lower = url.toLowerCase();
+                            if (
+                                lower.indexOf('/youtubei/v1/player/ad_break') !== -1 ||
+                                lower.indexOf('/api/stats/ads') !== -1 ||
+                                lower.indexOf('/pagead/') !== -1 ||
+                                lower.indexOf('doubleclick.net') !== -1
+                            ) {
+                                reportAdBlocked();
+                                return Promise.resolve(new Response('{}', {
+                                    status: 200,
+                                    headers: { 'Content-Type': 'application/json' }
+                                }));
+                            }
+                        }
+                        return origFetch.apply(this, arguments);
+                    };
+                } catch (_) {}
+            }
+
+            // --- 4. Install continuous observer loop once ---
             if (window.__tuneShellLoopInstalled) {
                 if (window.__tuneShellPushState) window.__tuneShellPushState();
                 return;
@@ -86,6 +240,7 @@ object YouTubeMusicScripts {
             window.__tuneShellLoopInstalled = true;
 
             let wasMutedForAd = false;
+            let savedPlaybackRate = 1.0;
             let lastAdReportTime = 0;
 
             function getMediaElement() {
@@ -93,18 +248,21 @@ object YouTubeMusicScripts {
             }
 
             function dismissPrompts() {
-                // Auto-dismiss "Are you still listening?" / promo dialogs
                 try {
                     const confirmButtons = document.querySelectorAll(
                         'yt-confirm-dialog-renderer yt-button-renderer#confirm-button button, ' +
                         'ytmusic-you-there-renderer yt-button-renderer button, ' +
                         'ytmusic-mealbar-promo-renderer #dismiss-button button, ' +
-                        'ytmusic-mealbar-promo-renderer .dismiss-button'
+                        'ytmusic-mealbar-promo-renderer .dismiss-button, ' +
+                        'ytm-mealbar-promo-renderer button'
                     );
                     confirmButtons.forEach((btn) => {
                         const text = (btn.innerText || btn.getAttribute('aria-label') || '').toLowerCase();
-                        if (text.includes('yes') || text.includes('continue') || text.includes('dismiss') ||
-                            text.includes('no thanks') || text.includes('not now') || text.includes('skip trial')) {
+                        if (
+                            text.includes('yes') || text.includes('continue') ||
+                            text.includes('dismiss') || text.includes('no thanks') ||
+                            text.includes('not now') || text.includes('skip trial')
+                        ) {
                             btn.click();
                         }
                     });
@@ -113,44 +271,54 @@ object YouTubeMusicScripts {
 
             function handleAds(media) {
                 const cfg = window.__tuneShellConfig || {};
-                if (!cfg.autoSkip) return false;
+                if (!cfg.adBlock || !cfg.autoSkip) return false;
 
                 const playerEl = document.querySelector('.html5-video-player') ||
-                                 document.querySelector('#movie_player');
-                const adShowing = playerEl && (
-                    playerEl.classList.contains('ad-showing') ||
-                    playerEl.classList.contains('ad-interrupting')
+                                 document.querySelector('#movie_player') ||
+                                 document.querySelector('#player');
+                const adShowing = Boolean(
+                    playerEl && (
+                        playerEl.classList.contains('ad-showing') ||
+                        playerEl.classList.contains('ad-interrupting')
+                    )
                 );
 
-                // Click any visible skip button immediately
+                // Click any visible skip button immediately (desktop + mobile)
                 const skipSelectors = [
                     '.ytp-ad-skip-button',
                     '.ytp-ad-skip-button-modern',
                     '.ytp-skip-ad-button',
                     'button.ytp-ad-skip-button-slot',
-                    '.ytp-ad-overlay-close-button'
+                    '.ytp-ad-skip-button-container button',
+                    '.ytp-ad-overlay-close-button',
+                    '[id^="skip-button"] button',
+                    'button[aria-label*="Skip ad" i]',
+                    'button[aria-label*="Skip Ad" i]'
                 ];
                 let clickedSkip = false;
-                for (const sel of skipSelectors) {
-                    const btn = document.querySelector(sel);
-                    if (btn) {
+                for (let i = 0; i < skipSelectors.length; i++) {
+                    const btn = document.querySelector(skipSelectors[i]);
+                    if (btn && btn.offsetParent !== null) {
                         btn.click();
                         clickedSkip = true;
                     }
                 }
 
                 if (adShowing && media) {
-                    if (!media.muted) {
-                        wasMutedForAd = true;
-                        media.muted = true;
+                    if (!wasMutedForAd) {
+                        savedPlaybackRate = (Number.isFinite(media.playbackRate) && media.playbackRate <= 3) ? media.playbackRate : 1.0;
+                        if (!media.muted) {
+                            wasMutedForAd = true;
+                            media.muted = true;
+                        }
                     }
                     if (Number.isFinite(media.duration) && media.duration > 0 && media.duration < 180) {
-                        media.currentTime = Math.max(0, media.duration - 0.1);
+                        try { media.currentTime = Math.max(0, media.duration - 0.05); } catch (_) {}
                     } else if (media.playbackRate < 8) {
-                        media.playbackRate = 16;
+                        try { media.playbackRate = 16; } catch (_) {}
                     }
                     const now = Date.now();
-                    if (now - lastAdReportTime > 3000) {
+                    if (now - lastAdReportTime > 2500) {
                         lastAdReportTime = now;
                         if (window.TuneShellBridge && window.TuneShellBridge.onAdSkipped) {
                             window.TuneShellBridge.onAdSkipped();
@@ -161,13 +329,17 @@ object YouTubeMusicScripts {
                     if (wasMutedForAd && media) {
                         media.muted = false;
                         wasMutedForAd = false;
+                        // Ensure music actually continues if ad skip paused the element
+                        if (media.paused) {
+                            media.play().catch(function(){});
+                        }
                     }
                     if (media && media.playbackRate > 4) {
-                        media.playbackRate = 1;
+                        media.playbackRate = savedPlaybackRate || 1.0;
                     }
                     if (clickedSkip) {
                         const now = Date.now();
-                        if (now - lastAdReportTime > 3000) {
+                        if (now - lastAdReportTime > 2500) {
                             lastAdReportTime = now;
                             if (window.TuneShellBridge && window.TuneShellBridge.onAdSkipped) {
                                 window.TuneShellBridge.onAdSkipped();
@@ -186,7 +358,6 @@ object YouTubeMusicScripts {
                 let artwork = '';
 
                 if (msMeta && msMeta.artwork && msMeta.artwork.length > 0) {
-                    // Pick highest-res artwork available
                     let best = msMeta.artwork[msMeta.artwork.length - 1];
                     for (const item of msMeta.artwork) {
                         if (item && item.src) best = item;
@@ -194,7 +365,6 @@ object YouTubeMusicScripts {
                     artwork = best && best.src ? best.src : '';
                 }
 
-                // Fallback DOM extraction for YouTube Music mobile/desktop player bar
                 if (!title) {
                     const domTitle = document.querySelector(
                         'ytmusic-player-bar .title, .middle-controls .title, .music-player-title, .song-title'
@@ -255,7 +425,20 @@ object YouTubeMusicScripts {
             }
 
             window.__tuneShellPushState = pushState;
-            setInterval(pushState, 650);
+            setInterval(pushState, 350);
+
+            // Fast MutationObserver for instant ad-skip reaction
+            try {
+                const observer = new MutationObserver(function() {
+                    const media = getMediaElement();
+                    if (media) handleAds(media);
+                });
+                const root = document.body || document.documentElement;
+                if (root) {
+                    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+                }
+            } catch (_) {}
+
             pushState();
         })();
     """.trimIndent()

@@ -158,7 +158,7 @@ object WebViewController {
                 ): WebResourceResponse? {
                     val url = request?.url?.toString() ?: return null
                     if (engine.checkRequest(url) != null) {
-                        return AdBlockerEngine.emptyResponse()
+                        return AdBlockerEngine.blockedResponseFor(url)
                     }
                     return super.shouldInterceptRequest(view, request)
                 }
@@ -223,7 +223,7 @@ object WebViewController {
                     super.onProgressChanged(view, newProgress)
                     val isLoading = newProgress in 1..99
                     emitPageState(view, view?.url, isLoading, newProgress, false)
-                    if (newProgress >= 65) {
+                    if (newProgress >= 15) {
                         injectScripts(view)
                     }
                 }
@@ -312,6 +312,7 @@ object WebViewController {
     private fun injectScripts(view: WebView?) {
         view ?: return
         val script = YouTubeMusicScripts.buildBootstrapScript(
+            adBlockEnabled = lastSettings.adBlockEnabled,
             cosmeticFilterEnabled = lastSettings.adBlockEnabled && lastSettings.cosmeticFilterEnabled,
             autoSkipEnabled = lastSettings.adBlockEnabled && lastSettings.autoSkipAdsEnabled,
             backgroundAudioEnabled = lastSettings.backgroundAudioEnabled,
