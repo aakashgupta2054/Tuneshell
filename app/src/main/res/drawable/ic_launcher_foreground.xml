@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_tuneshell_icon_1797673572539"
+        android:drawable="@drawable/ic_music_app_logo_1797928889873"
         android:gravity="center" />
 </layer-list>

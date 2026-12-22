@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,25 +38,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 
+/**
+ * Minimal, responsive browser top bar with no settings clutter.
+ * Adapts cleanly from small 320dp phones to large foldables and tablets.
+ */
 @Composable
 fun TopBrowserBar(
     canGoBack: Boolean,
     isLoading: Boolean,
     loadProgress: Int,
-    adBlockEnabled: Boolean,
     sessionBlockedCount: Long,
     onBack: () -> Unit,
     onReload: () -> Unit,
-    onOpenShield: () -> Unit,
+    onShieldInfoTap: () -> Unit,
     onEnterPip: () -> Unit,
-    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val animatedProgress by animateFloatAsState(
@@ -70,121 +69,111 @@ fun TopBrowserBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.96f)),
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.98f)),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val isCompactWidth = maxWidth < 400.dp
+            val showPipButton = maxWidth >= 360.dp
+            val isVeryCompact = maxWidth < 340.dp
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (isCompactWidth) 2.dp else 6.dp, vertical = 4.dp),
+                    .padding(horizontal = if (isVeryCompact) 2.dp else 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-            IconButton(
-                onClick = onBack,
-                enabled = canGoBack,
-                modifier = Modifier.testTag("top_back_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back),
-                    modifier = Modifier.size(20.dp),
-                    tint = if (canGoBack) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                    },
-                )
-            }
-
-            // Domain-lock capsule
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-                    .padding(horizontal = 2.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                IconButton(
+                    onClick = onBack,
+                    enabled = canGoBack,
+                    modifier = Modifier.testTag("top_back_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.domain_lock_label),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back),
+                        modifier = Modifier.size(20.dp),
+                        tint = if (canGoBack) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                        },
                     )
                 }
-            }
 
-            // Ad Blocker Shield pill (>= 48dp touch target)
-            val shieldTint = if (adBlockEnabled) {
-                MaterialTheme.colorScheme.secondary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            val shieldBg = if (adBlockEnabled) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            }
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onOpenShield)
-                    .testTag("shield_pill_button")
-                    .padding(horizontal = 2.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+                // Clean domain-lock capsule
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = shieldBg,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (adBlockEnabled) {
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
-                        } else {
-                            MaterialTheme.colorScheme.outline
-                        },
-                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .padding(horizontal = 2.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (isVeryCompact) 8.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = stringResource(R.string.cd_shield),
-                            tint = shieldTint,
-                            modifier = Modifier.size(15.dp),
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(13.dp),
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (adBlockEnabled) formatCompactCount(sessionBlockedCount) else "OFF",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = shieldTint,
+                            text = stringResource(R.string.domain_lock_label),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
-            }
 
-            if (!isCompactWidth) {
+                // Built-in Ad Shield status badge (read-only info pill)
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onShieldInfoTap)
+                        .testTag("shield_badge_button")
+                        .padding(horizontal = 2.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f),
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = if (isVeryCompact) 6.dp else 8.dp,
+                                vertical = 4.dp,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = stringResource(R.string.cd_shield),
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = formatCompactCount(sessionBlockedCount),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
                 IconButton(
                     onClick = onReload,
                     modifier = Modifier.testTag("top_reload_button"),
@@ -196,40 +185,29 @@ fun TopBrowserBar(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-            }
 
-            IconButton(
-                onClick = onEnterPip,
-                modifier = Modifier.testTag("top_pip_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PictureInPictureAlt,
-                    contentDescription = stringResource(R.string.cd_pip),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier.testTag("top_settings_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = stringResource(R.string.cd_settings),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
-                )
+                if (showPipButton) {
+                    IconButton(
+                        onClick = onEnterPip,
+                        modifier = Modifier.testTag("top_pip_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PictureInPictureAlt,
+                            contentDescription = stringResource(R.string.cd_pip),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
             }
         }
-        }
 
-        // Sleek bottom hairline & animated crimson load progress
+        // Sleek bottom hairline & animated crimson-mint load progress
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(2.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         ) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = isLoading,

@@ -87,16 +87,12 @@ class MainActivity : ComponentActivity() {
 
                 // Handle WebView back navigation before exiting activity
                 BackHandler(enabled = !uiState.isInPip) {
-                    when {
-                        uiState.isPlayerExpanded -> viewModel.closeExpandedPlayer()
-                        uiState.isShieldSheetOpen -> viewModel.closeShieldSheet()
-                        uiState.isSettingsSheetOpen -> viewModel.closeSettingsSheet()
-                        WebViewController.goBack() -> Unit
-                        else -> finish()
+                    if (!WebViewController.goBack()) {
+                        finish()
                     }
                 }
 
-                LaunchedEffect(uiState.track.isPlaying, uiState.settings.autoPipOnExitEnabled) {
+                LaunchedEffect(uiState.track.isPlaying) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         runCatching { setPictureInPictureParams(buildPipParams()) }
                     }
@@ -137,34 +133,8 @@ class MainActivity : ComponentActivity() {
                     onDismissNotificationBanner = { viewModel.setShowNotificationBanner(false) },
                     onBack = { WebViewController.goBack() },
                     onReload = { WebViewController.reload() },
-                    onOpenShield = viewModel::openShieldSheet,
-                    onCloseShield = viewModel::closeShieldSheet,
+                    onShieldInfoTap = viewModel::onShieldInfoTap,
                     onEnterPip = viewModel::requestPip,
-                    onOpenSettings = viewModel::openSettingsSheet,
-                    onCloseSettings = viewModel::closeSettingsSheet,
-                    onExpandPlayer = viewModel::openExpandedPlayer,
-                    onCloseExpandedPlayer = viewModel::closeExpandedPlayer,
-                    onTogglePlayPause = viewModel::togglePlayPause,
-                    onPrevious = viewModel::previousTrack,
-                    onNext = viewModel::nextTrack,
-                    onSeekToMs = viewModel::seekToMs,
-                    onSeekBySeconds = viewModel::seekBySeconds,
-                    onToggleMute = viewModel::toggleMute,
-                    onSetPlaybackRate = viewModel::setPlaybackRate,
-                    onSetSleepTimerMinutes = viewModel::setSleepTimerMinutes,
-                    onToggleAdBlock = viewModel::toggleAdBlock,
-                    onToggleCosmeticFilter = viewModel::toggleCosmeticFilter,
-                    onToggleAutoSkipAds = viewModel::toggleAutoSkipAds,
-                    onAddCustomRule = viewModel::addCustomRule,
-                    onRemoveCustomRule = viewModel::removeCustomRule,
-                    onResetBlockedStats = viewModel::resetBlockedStats,
-                    onToggleBackgroundAudio = viewModel::toggleBackgroundAudio,
-                    onToggleAutoPip = viewModel::toggleAutoPip,
-                    onToggleFloatingPlayerMode = viewModel::toggleFloatingPlayerMode,
-                    onToggleDesktopMode = viewModel::toggleDesktopMode,
-                    onToggleKeepScreenOn = viewModel::toggleKeepScreenOn,
-                    onShortcut = viewModel::navigateToShortcut,
-                    onClearCache = viewModel::clearCache,
                     onRetryLoad = viewModel::retryLoad,
                 )
             }
@@ -173,8 +143,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        val state = viewModel.uiState.value
-        if (state.settings.autoPipOnExitEnabled && state.track.isPlaying) {
+        if (viewModel.uiState.value.track.isPlaying) {
             enterPipModeSafely()
         }
     }
@@ -185,14 +154,6 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         viewModel.setPipMode(isInPictureInPictureMode)
-    }
-
-    override fun onDestroy() {
-        if (isFinishing && !viewModel.uiState.value.settings.backgroundAudioEnabled) {
-            WebViewController.destroyIfAllowed()
-            MusicPlaybackService.stop(this)
-        }
-        super.onDestroy()
     }
 
     private fun enterPipModeSafely(): Boolean {
@@ -235,9 +196,7 @@ class MainActivity : ComponentActivity() {
             .setActions(listOf(prevAction, playPauseAction, nextAction))
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(
-                viewModel.uiState.value.settings.autoPipOnExitEnabled && track.isPlaying,
-            )
+            builder.setAutoEnterEnabled(track.isPlaying)
             builder.setSeamlessResizeEnabled(true)
         }
         return builder.build()
