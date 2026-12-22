@@ -140,7 +140,7 @@ class MusicPlaybackService : Service() {
                     stopForegroundCompat()
                     stopSelf()
                 }
-            })
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
             isActive = true
         }
     }
@@ -327,12 +327,21 @@ class MusicPlaybackService : Service() {
 
     private fun servicePendingIntent(action: String, requestCode: Int): PendingIntent {
         val intent = Intent(this, MusicPlaybackService::class.java).apply { this.action = action }
-        return PendingIntent.getService(
-            this,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(
+                this,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        } else {
+            PendingIntent.getService(
+                this,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
     }
 
     private fun createNotificationChannel() {

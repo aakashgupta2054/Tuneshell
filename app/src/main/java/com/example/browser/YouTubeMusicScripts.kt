@@ -96,6 +96,25 @@ object YouTubeMusicScripts {
                 } catch (_) {}
             }
 
+            // --- 2b. Capture YouTube Music's native MediaSession action handlers ---
+            if (!window.__tuneShellMediaHandlersInstalled) {
+                window.__tuneShellMediaHandlersInstalled = true;
+                window.__tuneShellMediaHandlers = window.__tuneShellMediaHandlers || {};
+                try {
+                    if (navigator.mediaSession && typeof navigator.mediaSession.setActionHandler === 'function') {
+                        const origSetHandler = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);
+                        navigator.mediaSession.setActionHandler = function(action, handler) {
+                            if (handler) {
+                                window.__tuneShellMediaHandlers[action] = handler;
+                            } else {
+                                delete window.__tuneShellMediaHandlers[action];
+                            }
+                            return origSetHandler(action, handler);
+                        };
+                    }
+                } catch (_) {}
+            }
+
             // --- 3. Deep Player JSON Ad-Payload Stripper (install once) ---
             if (!window.__tuneShellAdInterceptorInstalled) {
                 window.__tuneShellAdInterceptorInstalled = true;
@@ -485,23 +504,142 @@ object YouTubeMusicScripts {
 
     val NEXT_TRACK_JS: String = """
         (function() {
-            const btn = document.querySelector('.next-button, button[aria-label="Next song"], button[aria-label="Next"], tp-yt-paper-icon-button.next-button');
-            if (btn) btn.click();
-            if (window.__tuneShellPushState) setTimeout(window.__tuneShellPushState, 300);
+            let triggered = false;
+            // 1. YouTube Music's own registered MediaSession nexttrack handler (most reliable)
+            try {
+                const h = window.__tuneShellMediaHandlers && window.__tuneShellMediaHandlers['nexttrack'];
+                if (typeof h === 'function') {
+                    h({ action: 'nexttrack' });
+                    triggered = true;
+                }
+            } catch (_) {}
+
+            // 2. YouTube internal player API
+            if (!triggered) {
+                try {
+                    const p = document.querySelector('#movie_player') || document.querySelector('.html5-video-player');
+                    if (p && typeof p.nextVideo === 'function') {
+                        p.nextVideo();
+                        triggered = true;
+                    }
+                } catch (_) {}
+            }
+
+            // 3. Desktop + Mobile DOM buttons (including inner button inside custom element)
+            if (!triggered) {
+                const selectors = [
+                    'ytmusic-player-bar .next-button',
+                    'tp-yt-paper-icon-button.next-button',
+                    'yt-icon-button.next-button',
+                    '.next-button',
+                    '.ytp-next-button',
+                    'button[aria-label*="Next song" i]',
+                    'button[aria-label*="Next track" i]',
+                    'button[aria-label="Next" i]',
+                    'button[title*="Next" i]',
+                    'tp-yt-paper-icon-button[aria-label*="Next" i]'
+                ];
+                for (let i = 0; i < selectors.length; i++) {
+                    const el = document.querySelector(selectors[i]);
+                    if (el && !el.disabled && el.getAttribute('aria-disabled') !== 'true') {
+                        const inner = el.querySelector('button') || (el.shadowRoot && el.shadowRoot.querySelector('button'));
+                        if (inner) { inner.click(); } else { el.click(); }
+                        triggered = true;
+                        break;
+                    }
+                }
+            }
+
+            // 4. Native YouTube Music keyboard shortcut fallback (Shift + N)
+            if (!triggered) {
+                try {
+                    const target = document.body || document.documentElement;
+                    target.dispatchEvent(new KeyboardEvent('keydown', {
+                        key: 'N', code: 'KeyN', shiftKey: true, keyCode: 78, which: 78,
+                        bubbles: true, cancelable: true
+                    }));
+                } catch (_) {}
+            }
+
+            if (window.__tuneShellPushState) {
+                setTimeout(window.__tuneShellPushState, 250);
+                setTimeout(window.__tuneShellPushState, 750);
+                setTimeout(window.__tuneShellPushState, 1500);
+            }
         })();
     """.trimIndent()
 
     val PREVIOUS_TRACK_JS: String = """
         (function() {
-            const media = document.querySelector('video') || document.querySelector('audio');
-            if (media && media.currentTime > 4) {
-                media.currentTime = 0;
-            } else {
-                const btn = document.querySelector('.previous-button, button[aria-label="Previous song"], button[aria-label="Previous"], tp-yt-paper-icon-button.previous-button');
-                if (btn) btn.click();
-                else if (media) media.currentTime = 0;
+            let triggered = false;
+            // 1. YouTube Music's own registered MediaSession previoustrack handler
+            try {
+                const h = window.__tuneShellMediaHandlers && window.__tuneShellMediaHandlers['previoustrack'];
+                if (typeof h === 'function') {
+                    h({ action: 'previoustrack' });
+                    triggered = true;
+                }
+            } catch (_) {}
+
+            // 2. YouTube internal player API
+            if (!triggered) {
+                try {
+                    const p = document.querySelector('#movie_player') || document.querySelector('.html5-video-player');
+                    if (p && typeof p.previousVideo === 'function') {
+                        p.previousVideo();
+                        triggered = true;
+                    }
+                } catch (_) {}
             }
-            if (window.__tuneShellPushState) setTimeout(window.__tuneShellPushState, 300);
+
+            // 3. Desktop + Mobile DOM buttons (including inner button inside custom element)
+            if (!triggered) {
+                const selectors = [
+                    'ytmusic-player-bar .previous-button',
+                    'tp-yt-paper-icon-button.previous-button',
+                    'yt-icon-button.previous-button',
+                    '.previous-button',
+                    '.ytp-prev-button',
+                    'button[aria-label*="Previous song" i]',
+                    'button[aria-label*="Previous track" i]',
+                    'button[aria-label="Previous" i]',
+                    'button[title*="Previous" i]',
+                    'tp-yt-paper-icon-button[aria-label*="Previous" i]'
+                ];
+                for (let i = 0; i < selectors.length; i++) {
+                    const el = document.querySelector(selectors[i]);
+                    if (el && !el.disabled && el.getAttribute('aria-disabled') !== 'true') {
+                        const inner = el.querySelector('button') || (el.shadowRoot && el.shadowRoot.querySelector('button'));
+                        if (inner) { inner.click(); } else { el.click(); }
+                        triggered = true;
+                        break;
+                    }
+                }
+            }
+
+            // 4. Native YouTube Music keyboard shortcut fallback (Shift + P)
+            if (!triggered) {
+                try {
+                    const target = document.body || document.documentElement;
+                    target.dispatchEvent(new KeyboardEvent('keydown', {
+                        key: 'P', code: 'KeyP', shiftKey: true, keyCode: 80, which: 80,
+                        bubbles: true, cancelable: true
+                    }));
+                    triggered = true;
+                } catch (_) {}
+            }
+
+            // 5. Fallback restart only if nothing else could switch
+            if (!triggered) {
+                const media = document.querySelector('video') || document.querySelector('audio');
+                if (media) media.currentTime = 0;
+            }
+
+            if (window.__tuneShellPushState) {
+                setTimeout(window.__tuneShellPushState, 250);
+                setTimeout(window.__tuneShellPushState, 750);
+                setTimeout(window.__tuneShellPushState, 1500);
+            }
         })();
     """.trimIndent()
 
