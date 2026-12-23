@@ -87,8 +87,10 @@ class MainActivity : ComponentActivity() {
 
                 // Handle WebView back navigation before exiting activity
                 BackHandler(enabled = !uiState.isInPip) {
-                    if (!WebViewController.goBack()) {
-                        finish()
+                    when {
+                        uiState.isAboutSheetOpen -> viewModel.closeAboutSheet()
+                        WebViewController.goBack() -> Unit
+                        else -> finish()
                     }
                 }
 
@@ -134,6 +136,7 @@ class MainActivity : ComponentActivity() {
                     onBack = { WebViewController.goBack() },
                     onReload = { WebViewController.reload() },
                     onShieldInfoTap = viewModel::onShieldInfoTap,
+                    onCloseAbout = viewModel::closeAboutSheet,
                     onEnterPip = viewModel::requestPip,
                     onRetryLoad = viewModel::retryLoad,
                 )

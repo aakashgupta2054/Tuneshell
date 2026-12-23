@@ -88,6 +88,18 @@
     <!-- Messages -->
     <string name="msg_external_blocked">Locked to YouTube Music — external link blocked</string>
     <string name="msg_shield_active_summary">Ad shield &amp; background audio active (%1$d blocked this session)</string>
+    <string name="about_app_subtitle">YouTube Music Browser • v1.0</string>
+    <string name="about_protection_title">Built-in Protection</string>
+    <string name="about_protection_desc">Ad shield, background audio &amp; auto-PiP are always active</string>
+    <string name="about_session_blocked">%1$d blocked now</string>
+    <string name="about_total_blocked">%1$d total</string>
+    <string name="developer_section_label">DEVELOPER</string>
+    <string name="developer_name">Akash Gupta</string>
+    <string name="developer_role">Android Developer</string>
+    <string name="developer_email">akashguptaceh@gmail.com</string>
+    <string name="developer_github_label">github.com/aakashgupta2054/Tuneshell</string>
+    <string name="developer_github_url">https://github.com/aakashgupta2054/Tuneshell</string>
+    <string name="cd_about_info">About and developer info</string>
     <string name="msg_cache_cleared">Browser cache cleared</string>
     <string name="msg_rule_added">Block rule added</string>
     <string name="msg_rule_invalid">Enter a valid domain or path pattern</string>

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.browser.WebViewController
+import com.example.ui.components.AboutDeveloperSheet
 import com.example.ui.components.OfflineOverlay
 import com.example.ui.components.PipPlayerOverlay
 import com.example.ui.components.TopBrowserBar
@@ -59,6 +60,7 @@ fun TuneShellScreen(
     onBack: () -> Unit,
     onReload: () -> Unit,
     onShieldInfoTap: () -> Unit,
+    onCloseAbout: () -> Unit,
     onEnterPip: () -> Unit,
     onRetryLoad: () -> Unit,
 ) {
@@ -186,5 +188,13 @@ fun TuneShellScreen(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+
+    if (uiState.isAboutSheetOpen && !uiState.isInPip) {
+        AboutDeveloperSheet(
+            sessionBlockedCount = uiState.sessionBlockedCount,
+            totalBlockedCount = uiState.settings.totalBlockedCount,
+            onDismiss = onCloseAbout,
+        )
     }
 }

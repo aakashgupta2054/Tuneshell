@@ -32,6 +32,7 @@ data class TuneShellUiState(
     val canGoForward: Boolean = false,
     val isOffline: Boolean = false,
     val isInPip: Boolean = false,
+    val isAboutSheetOpen: Boolean = false,
     val sessionBlockedCount: Long = 0L,
     val showNotificationBanner: Boolean = false,
     val track: TrackInfo = TrackInfo(),
@@ -136,8 +137,11 @@ class TuneShellViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun onShieldInfoTap() {
-        val count = _uiState.value.sessionBlockedCount.toInt()
-        _events.tryEmit(UiEvent.ShowMessage(R.string.msg_shield_active_summary, count))
+        _uiState.update { it.copy(isAboutSheetOpen = true) }
+    }
+
+    fun closeAboutSheet() {
+        _uiState.update { it.copy(isAboutSheetOpen = false) }
     }
 
     fun setPipMode(inPip: Boolean) {
