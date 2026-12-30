@@ -9,6 +9,7 @@ import com.example.browser.WebViewController
 import com.example.data.TuneShellPreferences
 import com.example.model.BlockedEntry
 import com.example.model.BrowserSettings
+import com.example.model.MusicPlatform
 import com.example.model.TrackInfo
 import com.example.model.UiEvent
 import kotlinx.coroutines.Job
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class TuneShellUiState(
+    val selectedPlatform: MusicPlatform? = null,
     val currentUrl: String = AdBlockerEngine.HOME_URL,
     val pageTitle: String = "",
     val isLoading: Boolean = true,
@@ -76,6 +78,33 @@ class TuneShellViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update { it.copy(settings = enforced) }
                 WebViewController.applySettings(enforced)
             }
+        }
+    }
+
+    fun selectPlatform(platform: MusicPlatform) {
+        val previous = _uiState.value.selectedPlatform
+        val changingPlatform = previous != null && previous != platform
+        _uiState.update {
+            it.copy(
+                selectedPlatform = platform,
+                currentUrl = platform.homeUrl,
+                isAboutSheetOpen = false,
+                isOffline = false,
+                isLoading = if (changingPlatform || previous == null) true else it.isLoading,
+                loadProgress = if (changingPlatform || previous == null) 15 else it.loadProgress,
+                canGoBack = if (changingPlatform) false else it.canGoBack,
+                track = if (changingPlatform) TrackInfo() else it.track,
+            )
+        }
+        WebViewController.switchPlatform(platform)
+    }
+
+    fun returnToPlatformChooser() {
+        _uiState.update {
+            it.copy(
+                selectedPlatform = null,
+                isAboutSheetOpen = false,
+            )
         }
     }
 
@@ -132,8 +161,13 @@ class TuneShellViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun onExternalLinkBlocked() {
-        _events.tryEmit(UiEvent.ShowMessage(R.string.msg_external_blocked))
+    fun onExternalLinkBlocked(platform: MusicPlatform) {
+        _events.tryEmit(
+            UiEvent.ShowMessage(
+                messageResId = R.string.msg_external_blocked_platform,
+                stringArg = platform.displayName,
+            ),
+        )
     }
 
     fun onShieldInfoTap() {

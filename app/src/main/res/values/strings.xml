@@ -87,12 +87,25 @@
 
     <!-- Messages -->
     <string name="msg_external_blocked">Locked to YouTube Music — external link blocked</string>
+    <string name="msg_external_blocked_platform">Locked to %1$s — external link blocked</string>
     <string name="msg_shield_active_summary">Ad shield &amp; background audio active (%1$d blocked this session)</string>
-    <string name="about_app_subtitle">YouTube Music Browser • v1.0</string>
+    <string name="about_app_subtitle">Music Browser • v1.0</string>
     <string name="about_protection_title">Built-in Protection</string>
     <string name="about_protection_desc">Ad shield, background audio &amp; auto-PiP are always active</string>
     <string name="about_session_blocked">%1$d blocked now</string>
     <string name="about_total_blocked">%1$d total</string>
+    <string name="about_switch_platform">Switch Platform (YouTube Music / Spotify)</string>
+    <string name="cd_switch_platform">Switch music platform</string>
+    <string name="chooser_tagline">Choose your music player</string>
+    <string name="chooser_feature_adshield">Ad Shield</string>
+    <string name="chooser_feature_background">Background Audio</string>
+    <string name="chooser_feature_pip">Floating PiP</string>
+    <string name="chooser_ytm_title">YouTube Music</string>
+    <string name="chooser_ytm_subtitle">Ad-free streaming, auto-skip &amp; lock-screen controls</string>
+    <string name="chooser_spotify_title">Spotify</string>
+    <string name="chooser_spotify_subtitle">Web player with ad shield, background audio &amp; PiP</string>
+    <string name="chooser_open_action">Launch</string>
+    <string name="chooser_developer_footer">About &amp; Developer • Akash Gupta</string>
     <string name="developer_section_label">DEVELOPER</string>
     <string name="developer_name">Akash Gupta</string>
     <string name="developer_role">Android Developer</string>
@@ -106,7 +119,7 @@
     <string name="msg_pip_unavailable">Picture-in-Picture is not supported on this device</string>
     <string name="msg_sleep_timer_set">Sleep timer set for %1$d min</string>
     <string name="msg_sleep_timer_off">Sleep timer cancelled</string>
-    <string name="msg_offline">No internet connection. Reconnect to stream YouTube Music.</string>
+    <string name="msg_offline">No internet connection. Reconnect to keep streaming.</string>
     <string name="action_retry">Retry</string>
     <string name="msg_enable_notifications">Enable notifications for lock-screen media controls</string>
     <string name="action_allow">Allow</string>

@@ -19,6 +19,10 @@ val SonicCrimsonContainer = Color(0xFF3A101B)
 val ShieldMint = Color(0xFF19E6A8)
 val ShieldMintContainer = Color(0xFF0B2E24)
 
+val SpotifyGreen = Color(0xFF1DB954)
+val SpotifyGreenBright = Color(0xFF2EE06D)
+val SpotifyGreenContainer = Color(0xFF0B2917)
+
 val TextPrimary = Color(0xFFF4F4F8)
 val TextSecondary = Color(0xFFA1A1B5)
 val TextTertiary = Color(0xFF6B6B82)

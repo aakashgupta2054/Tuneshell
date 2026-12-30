@@ -3,6 +3,7 @@ package com.example.browser
 import android.net.Uri
 import android.webkit.WebResourceResponse
 import com.example.model.BlockedEntry
+import com.example.model.MusicPlatform
 import java.io.ByteArrayInputStream
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -10,12 +11,14 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Enforces YouTube Music-only navigation and blocks ad, tracking, and custom-filtered requests.
+ * Enforces active-platform navigation lock (YouTube Music or Spotify) and blocks ad, tracking,
+ * and custom-filtered requests cleanly without breaking playback or account sign-in.
  */
 class AdBlockerEngine(
     private val onBlocked: (BlockedEntry) -> Unit,
 ) {
     private val enabled = AtomicBoolean(true)
+    private val activePlatform = AtomicReference(MusicPlatform.YOUTUBE_MUSIC)
     private val customRules = AtomicReference<List<String>>(emptyList())
     private val entryIdSeq = AtomicLong(1L)
 
@@ -25,16 +28,22 @@ class AdBlockerEngine(
 
     fun isEnabled(): Boolean = enabled.get()
 
+    fun setActivePlatform(platform: MusicPlatform) {
+        activePlatform.set(platform)
+    }
+
+    fun getActivePlatform(): MusicPlatform = activePlatform.get()
+
     fun setCustomRules(rules: Set<String>) {
         val normalized = rules.mapNotNull { normalizeRule(it) }
         customRules.set(normalized)
     }
 
     /**
-     * Checks whether a top-level navigation URL is allowed in this YouTube Music-only browser.
-     * Permits music.youtube.com plus Google sign-in endpoints required for account playback.
+     * Checks whether a top-level navigation URL is allowed for the active music platform.
+     * Permits the active platform host plus OAuth/account sign-in endpoints required for playback.
      */
-    fun isAllowedNavigationUrl(url: String?): Boolean {
+    fun isAllowedNavigationUrl(url: String?, platform: MusicPlatform = activePlatform.get()): Boolean {
         if (url.isNullOrBlank()) return false
         if (url == "about:blank") return true
 
@@ -43,7 +52,11 @@ class AdBlockerEngine(
         if (scheme != "https" && scheme != "http") return false
 
         val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
-        return ALLOWED_NAVIGATION_HOSTS.any { allowed ->
+        val allowlist = when (platform) {
+            MusicPlatform.YOUTUBE_MUSIC -> YT_MUSIC_ALLOWED_HOSTS
+            MusicPlatform.SPOTIFY -> SPOTIFY_ALLOWED_HOSTS
+        }
+        return allowlist.any { allowed ->
             host == allowed || host.endsWith(".$allowed")
         }
     }
@@ -67,6 +80,13 @@ class AdBlockerEngine(
             return null
         }
 
+        // Never block Spotify audio CDN streams or essential web-player assets
+        if (host.endsWith("scdn.co") || host.endsWith("spotifycdn.com")) {
+            if (!path.contains("/ads/") && !path.contains("/ad-logic/")) {
+                return null
+            }
+        }
+
         // 1. Check user-defined custom filter rules
         val userRules = customRules.get()
         for (rule in userRules) {
@@ -84,7 +104,17 @@ class AdBlockerEngine(
 
         // 3. Check YouTube Music ad/tracking path patterns
         if (host.contains("youtube.com") || host.contains("googlevideo.com") || host.contains("google.com")) {
-            for (pattern in BLOCKED_PATH_PATTERNS) {
+            for (pattern in YT_BLOCKED_PATH_PATTERNS) {
+                if (path.contains(pattern) || lowerUrl.contains(pattern)) {
+                    val label = if (path.isNotBlank()) "$host${path.take(28)}" else host
+                    return recordBlocked(label, "Ad / Telemetry endpoint")
+                }
+            }
+        }
+
+        // 4. Check Spotify ad/telemetry path patterns (keeps spclient playback APIs intact)
+        if (host.contains("spotify.com")) {
+            for (pattern in SPOTIFY_BLOCKED_PATH_PATTERNS) {
                 if (path.contains(pattern) || lowerUrl.contains(pattern)) {
                     val label = if (path.isNotBlank()) "$host${path.take(28)}" else host
                     return recordBlocked(label, "Ad / Telemetry endpoint")
@@ -112,7 +142,14 @@ class AdBlockerEngine(
         fun blockedResponseFor(url: String): WebResourceResponse {
             val lower = url.lowercase(Locale.ROOT)
             return when {
-                lower.contains("/youtubei/") || lower.contains(".json") || lower.contains("get_midroll_info") -> {
+                lower.contains("/youtubei/") ||
+                    lower.contains(".json") ||
+                    lower.contains("get_midroll_info") ||
+                    lower.contains("/ads/") ||
+                    lower.contains("/ad-logic/") ||
+                    lower.contains("/gabo-receiver-service/") ||
+                    lower.contains("/melody/v1/check_scope") ||
+                    lower.contains("/api/v1/ad") -> {
                     WebResourceResponse(
                         "application/json",
                         "utf-8",
@@ -163,7 +200,7 @@ class AdBlockerEngine(
             return trimmed
         }
 
-        private val ALLOWED_NAVIGATION_HOSTS = setOf(
+        private val YT_MUSIC_ALLOWED_HOSTS = setOf(
             "music.youtube.com",
             "accounts.google.com",
             "accounts.youtube.com",
@@ -176,15 +213,35 @@ class AdBlockerEngine(
             "oauth2.googleapis.com",
         )
 
+        private val SPOTIFY_ALLOWED_HOSTS = setOf(
+            "open.spotify.com",
+            "accounts.spotify.com",
+            "login.app.spotify.com",
+            "challenge.spotify.com",
+            "accounts.google.com",
+            "appleid.apple.com",
+            "facebook.com",
+            "www.facebook.com",
+            "m.facebook.com",
+            "consent.google.com",
+            "gds.google.com",
+            "oauth2.googleapis.com",
+        )
+
         private val SAFE_AUTH_HOSTS = setOf(
             "accounts.google.com",
             "accounts.youtube.com",
             "myaccount.google.com",
             "oauth2.googleapis.com",
             "gds.google.com",
+            "accounts.spotify.com",
+            "login.app.spotify.com",
+            "challenge.spotify.com",
+            "appleid.apple.com",
         )
 
         private val BLOCKED_HOSTS = setOf(
+            // Google / YouTube / General ad networks
             "doubleclick.net",
             "googlesyndication.com",
             "googleadservices.com",
@@ -215,9 +272,27 @@ class AdBlockerEngine(
             "imasdk.googleapis.com",
             "2mdn.net",
             "innovid.com",
+            // Spotify ad & telemetry hosts (audio CDN hosts are intentionally untouched)
+            "adeventtracker.spotify.com",
+            "bloodhound.spotify.com",
+            "log.spotify.com",
+            "log2.spotify.com",
+            "analytics.spotify.com",
+            "crashdump.spotify.com",
+            "pixel.spotify.com",
+            "amazon-adsystem.com",
+            "rubiconproject.com",
+            "pubmatic.com",
+            "adsrvr.org",
+            "criteo.com",
+            "taboola.com",
+            "outbrain.com",
+            "casalemedia.com",
+            "openx.net",
+            "indexww.com",
         )
 
-        private val BLOCKED_PATH_PATTERNS = listOf(
+        private val YT_BLOCKED_PATH_PATTERNS = listOf(
             "/api/stats/ads",
             "/api/stats/atr",
             "/pagead/",
@@ -234,6 +309,18 @@ class AdBlockerEngine(
             "ctier=l",
             "/pcs/activeview",
             "doubleclick",
+        )
+
+        private val SPOTIFY_BLOCKED_PATH_PATTERNS = listOf(
+            "/ads/",
+            "/ad-logic/",
+            "/gabo-receiver-service/",
+            "/melody/v1/check_scope",
+            "/api/v1/ad",
+            "/ad_break",
+            "/sponsored",
+            "/ad-metadata",
+            "/adsenabled",
         )
     }
 }

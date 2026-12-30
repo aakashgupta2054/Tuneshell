@@ -27,7 +27,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.model.MusicPlatform
 import com.example.model.TrackInfo
+import com.example.ui.theme.SpotifyGreen
+import com.example.ui.theme.SpotifyGreenContainer
 
 /**
  * Compact visual layout rendered when TuneShell enters system Picture-in-Picture mode,
@@ -36,15 +39,21 @@ import com.example.model.TrackInfo
 @Composable
 fun PipPlayerOverlay(
     track: TrackInfo,
+    activePlatform: MusicPlatform = MusicPlatform.YOUTUBE_MUSIC,
     modifier: Modifier = Modifier,
 ) {
+    val isSpotify = activePlatform == MusicPlatform.SPOTIFY
+    val startContainer = if (isSpotify) SpotifyGreenContainer else MaterialTheme.colorScheme.primaryContainer
+    val barAccent = if (isSpotify) SpotifyGreen else MaterialTheme.colorScheme.secondary
+    val progressStart = if (isSpotify) SpotifyGreen else MaterialTheme.colorScheme.primary
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
                     listOf(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        startContainer.copy(alpha = 0.65f),
                         MaterialTheme.colorScheme.surfaceContainerLowest,
                         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
                     ),
@@ -78,7 +87,7 @@ fun PipPlayerOverlay(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        text = track.title.ifBlank { stringResource(R.string.app_name) },
+                        text = track.title.ifBlank { activePlatform.displayName },
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -86,7 +95,7 @@ fun PipPlayerOverlay(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = track.artist.ifBlank { stringResource(R.string.player_idle_subtitle) },
+                        text = track.artist.ifBlank { stringResource(R.string.app_name) },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -96,7 +105,7 @@ fun PipPlayerOverlay(
                     EqualizerBars(
                         isPlaying = track.isPlaying,
                         barCount = 4,
-                        activeColor = MaterialTheme.colorScheme.secondary,
+                        activeColor = barAccent,
                         modifier = Modifier.size(width = 24.dp, height = 10.dp),
                     )
                 }
@@ -116,7 +125,7 @@ fun PipPlayerOverlay(
                         .background(
                             Brush.horizontalGradient(
                                 listOf(
-                                    MaterialTheme.colorScheme.primary,
+                                    progressStart,
                                     MaterialTheme.colorScheme.secondary,
                                 ),
                             ),

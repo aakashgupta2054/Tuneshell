@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
             },
             onAdSkipped = { viewModel.onAdSkipped() },
             onBlocked = { entry -> viewModel.onAdOrTrackerBlocked(entry) },
-            onExternalBlocked = { viewModel.onExternalLinkBlocked() },
+            onExternalBlocked = { platform -> viewModel.onExternalLinkBlocked(platform) },
             onPageState = { url, title, isLoading, progress, canBack, canForward, isOffline ->
                 viewModel.onPageStateChanged(url, title, isLoading, progress, canBack, canForward, isOffline)
             },
@@ -85,11 +85,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Handle WebView back navigation before exiting activity
+                // Handle back: close sheet -> WebView history -> platform chooser -> exit
                 BackHandler(enabled = !uiState.isInPip) {
                     when {
                         uiState.isAboutSheetOpen -> viewModel.closeAboutSheet()
-                        WebViewController.goBack() -> Unit
+                        uiState.selectedPlatform != null && WebViewController.goBack() -> Unit
+                        uiState.selectedPlatform != null -> viewModel.returnToPlatformChooser()
                         else -> finish()
                     }
                 }
@@ -104,10 +105,10 @@ class MainActivity : ComponentActivity() {
                     viewModel.events.collectLatest { event ->
                         when (event) {
                             is UiEvent.ShowMessage -> {
-                                val text = if (event.formatArg != null) {
-                                    getString(event.messageResId, event.formatArg)
-                                } else {
-                                    getString(event.messageResId)
+                                val text = when {
+                                    event.stringArg != null -> getString(event.messageResId, event.stringArg)
+                                    event.formatArg != null -> getString(event.messageResId, event.formatArg)
+                                    else -> getString(event.messageResId)
                                 }
                                 snackbarHostState.showSnackbar(text)
                             }
@@ -125,6 +126,8 @@ class MainActivity : ComponentActivity() {
                 TuneShellScreen(
                     uiState = uiState,
                     snackbarHostState = snackbarHostState,
+                    onSelectPlatform = viewModel::selectPlatform,
+                    onSwitchPlatform = viewModel::returnToPlatformChooser,
                     onRequestNotificationPermission = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -133,7 +136,11 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDismissNotificationBanner = { viewModel.setShowNotificationBanner(false) },
-                    onBack = { WebViewController.goBack() },
+                    onBack = {
+                        if (!WebViewController.goBack()) {
+                            viewModel.returnToPlatformChooser()
+                        }
+                    },
                     onReload = { WebViewController.reload() },
                     onShieldInfoTap = viewModel::onShieldInfoTap,
                     onCloseAbout = viewModel::closeAboutSheet,

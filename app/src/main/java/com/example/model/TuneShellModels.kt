@@ -46,6 +46,26 @@ data class BrowserSettings(
     val customRules: Set<String> = emptySet(),
 )
 
+enum class MusicPlatform(
+    val homeUrl: String,
+    val domainLabel: String,
+    val displayName: String,
+    val requiresDesktopUserAgent: Boolean,
+) {
+    YOUTUBE_MUSIC(
+        homeUrl = "https://music.youtube.com/",
+        domainLabel = "music.youtube.com",
+        displayName = "YouTube Music",
+        requiresDesktopUserAgent = false,
+    ),
+    SPOTIFY(
+        homeUrl = "https://open.spotify.com/",
+        domainLabel = "open.spotify.com",
+        displayName = "Spotify",
+        requiresDesktopUserAgent = true,
+    ),
+}
+
 enum class MusicShortcut(val url: String) {
     HOME("https://music.youtube.com/"),
     EXPLORE("https://music.youtube.com/explore"),
@@ -54,7 +74,11 @@ enum class MusicShortcut(val url: String) {
 }
 
 sealed interface UiEvent {
-    data class ShowMessage(val messageResId: Int, val formatArg: Int? = null) : UiEvent
+    data class ShowMessage(
+        val messageResId: Int,
+        val formatArg: Int? = null,
+        val stringArg: String? = null,
+    ) : UiEvent
     data object EnterPip : UiEvent
     data object ClearWebCache : UiEvent
 }

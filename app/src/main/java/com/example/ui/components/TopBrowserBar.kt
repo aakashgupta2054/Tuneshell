@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +45,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.MusicPlatform
+import com.example.ui.theme.SpotifyGreen
+import com.example.ui.theme.SpotifyGreenContainer
 
 /**
  * Minimal, responsive browser top bar with no settings clutter.
@@ -51,6 +55,7 @@ import com.example.R
  */
 @Composable
 fun TopBrowserBar(
+    activePlatform: MusicPlatform,
     canGoBack: Boolean,
     isLoading: Boolean,
     loadProgress: Int,
@@ -58,9 +63,15 @@ fun TopBrowserBar(
     onBack: () -> Unit,
     onReload: () -> Unit,
     onShieldInfoTap: () -> Unit,
+    onSwitchPlatform: () -> Unit,
     onEnterPip: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isSpotify = activePlatform == MusicPlatform.SPOTIFY
+    val accentColor = if (isSpotify) SpotifyGreen else MaterialTheme.colorScheme.secondary
+    val accentContainer = if (isSpotify) SpotifyGreenContainer else MaterialTheme.colorScheme.secondaryContainer
+    val progressStartColor = if (isSpotify) SpotifyGreen else MaterialTheme.colorScheme.primary
+
     val animatedProgress by animateFloatAsState(
         targetValue = (loadProgress / 100f).coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 180),
@@ -74,6 +85,7 @@ fun TopBrowserBar(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val showPipButton = maxWidth >= 360.dp
+            val showSwitchButton = maxWidth >= 410.dp
             val isVeryCompact = maxWidth < 340.dp
 
             Row(
@@ -99,7 +111,7 @@ fun TopBrowserBar(
                     )
                 }
 
-                // Clean domain-lock capsule (tappable for About & Developer Info, >=48dp touch target)
+                // Clean domain-lock capsule (tappable for About, Switch Platform & Developer Info)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -128,11 +140,11 @@ fun TopBrowserBar(
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
+                                tint = accentColor,
                                 modifier = Modifier.size(13.dp),
                             )
                             Text(
-                                text = stringResource(R.string.domain_lock_label),
+                                text = activePlatform.domainLabel,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -161,10 +173,10 @@ fun TopBrowserBar(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        color = accentContainer,
                         border = BorderStroke(
                             width = 1.dp,
-                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f),
+                            color = accentColor.copy(alpha = 0.45f),
                         ),
                     ) {
                         Row(
@@ -177,17 +189,31 @@ fun TopBrowserBar(
                             Icon(
                                 imageVector = Icons.Rounded.Shield,
                                 contentDescription = stringResource(R.string.cd_shield),
-                                tint = MaterialTheme.colorScheme.secondary,
+                                tint = accentColor,
                                 modifier = Modifier.size(14.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = formatCompactCount(sessionBlockedCount),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary,
+                                color = accentColor,
                                 maxLines = 1,
                             )
                         }
+                    }
+                }
+
+                if (showSwitchButton) {
+                    IconButton(
+                        onClick = onSwitchPlatform,
+                        modifier = Modifier.testTag("top_switch_platform_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SwapHoriz,
+                            contentDescription = stringResource(R.string.cd_switch_platform),
+                            tint = accentColor,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
 
@@ -219,7 +245,7 @@ fun TopBrowserBar(
             }
         }
 
-        // Sleek bottom hairline & animated crimson-mint load progress
+        // Sleek bottom hairline & animated platform-accent load progress
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -239,7 +265,7 @@ fun TopBrowserBar(
                         .background(
                             Brush.horizontalGradient(
                                 listOf(
-                                    MaterialTheme.colorScheme.primary,
+                                    progressStartColor,
                                     MaterialTheme.colorScheme.secondary,
                                 ),
                             ),

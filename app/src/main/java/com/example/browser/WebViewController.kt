@@ -3,6 +3,7 @@ package com.example.browser
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
@@ -18,15 +19,17 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.example.model.BlockedEntry
 import com.example.model.BrowserSettings
+import com.example.model.MusicPlatform
 import com.example.model.TrackInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.WeakReference
+import java.util.Locale
 
 /**
- * Coordinates the single YouTube Music WebView instance across Compose UI, Activity lifecycle,
- * Picture-in-Picture transitions, and MusicPlaybackService.
+ * Coordinates the single music WebView instance across YouTube Music and Spotify,
+ * Compose UI, Activity lifecycle, Picture-in-Picture transitions, and MusicPlaybackService.
  */
 object WebViewController {
 
@@ -36,11 +39,26 @@ object WebViewController {
     private const val MOBILE_USER_AGENT_CLEAN_SUFFIX =
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
+    private val AUTH_HOSTS = setOf(
+        "accounts.google.com",
+        "accounts.youtube.com",
+        "accounts.spotify.com",
+        "login.app.spotify.com",
+        "challenge.spotify.com",
+        "appleid.apple.com",
+        "facebook.com",
+        "www.facebook.com",
+        "m.facebook.com",
+        "consent.google.com",
+        "consent.youtube.com",
+    )
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private var webViewRef: WeakReference<BackgroundMusicWebView>? = null
     private var adBlocker: AdBlockerEngine? = null
     private var lastSettings: BrowserSettings = BrowserSettings()
-    private var onExternalBlockedCallback: (() -> Unit)? = null
+    private var activePlatform: MusicPlatform = MusicPlatform.YOUTUBE_MUSIC
+    private var onExternalBlockedCallback: ((MusicPlatform) -> Unit)? = null
     private var onAdSkippedCallback: (() -> Unit)? = null
     private var onTrackUpdatedCallback: ((TrackInfo) -> Unit)? = null
     private var onBlockedCallback: ((BlockedEntry) -> Unit)? = null
@@ -49,11 +67,13 @@ object WebViewController {
     private val _trackState = MutableStateFlow(TrackInfo())
     val trackState: StateFlow<TrackInfo> = _trackState.asStateFlow()
 
+    fun getActivePlatform(): MusicPlatform = activePlatform
+
     fun attachCallbacks(
         onTrackUpdated: (TrackInfo) -> Unit,
         onAdSkipped: () -> Unit,
         onBlocked: (BlockedEntry) -> Unit,
-        onExternalBlocked: () -> Unit,
+        onExternalBlocked: (MusicPlatform) -> Unit,
         onPageState: (url: String, title: String, isLoading: Boolean, progress: Int, canBack: Boolean, canForward: Boolean, isOfflineError: Boolean) -> Unit,
     ) {
         onTrackUpdatedCallback = onTrackUpdated
@@ -64,21 +84,30 @@ object WebViewController {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun getOrCreateWebView(context: Context, initialSettings: BrowserSettings): BackgroundMusicWebView {
+    fun getOrCreateWebView(
+        context: Context,
+        initialSettings: BrowserSettings,
+        initialPlatform: MusicPlatform = activePlatform,
+    ): BackgroundMusicWebView {
         val existing = webViewRef?.get()
         if (existing != null) {
             (existing.parent as? ViewGroup)?.removeView(existing)
             applySettings(existing, initialSettings, reloadIfUaChanged = false)
+            if (activePlatform != initialPlatform) {
+                switchPlatform(initialPlatform)
+            }
             return existing
         }
 
         lastSettings = initialSettings
+        activePlatform = initialPlatform
         val engine = AdBlockerEngine(
             onBlocked = { entry ->
                 mainHandler.post { onBlockedCallback?.invoke(entry) }
             },
         ).also {
             it.setEnabled(initialSettings.adBlockEnabled)
+            it.setActivePlatform(initialPlatform)
             it.setCustomRules(initialSettings.customRules)
         }
         adBlocker = engine
@@ -107,11 +136,7 @@ object WebViewController {
                 cacheMode = WebSettings.LOAD_DEFAULT
                 javaScriptCanOpenWindowsAutomatically = false
                 setSupportMultipleWindows(false)
-                userAgentString = if (initialSettings.desktopModeEnabled) {
-                    DESKTOP_USER_AGENT
-                } else {
-                    MOBILE_USER_AGENT_CLEAN_SUFFIX
-                }
+                userAgentString = resolveUserAgent(initialPlatform, initialSettings)
             }
 
             val musicWebView = this
@@ -144,9 +169,10 @@ object WebViewController {
                     request: WebResourceRequest?,
                 ): Boolean {
                     val targetUrl = request?.url?.toString() ?: return true
-                    val isAllowed = engine.isAllowedNavigationUrl(targetUrl)
+                    val isAllowed = engine.isAllowedNavigationUrl(targetUrl, activePlatform)
                     if (!isAllowed) {
-                        mainHandler.post { onExternalBlockedCallback?.invoke() }
+                        val platformSnapshot = activePlatform
+                        mainHandler.post { onExternalBlockedCallback?.invoke(platformSnapshot) }
                         return true
                     }
                     return false
@@ -168,22 +194,22 @@ object WebViewController {
                     loading = true
                     currentProgress = 12
                     emitPageState(view, url, loading, currentProgress, false)
-                    injectScripts(view)
+                    injectScripts(view, url)
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     loading = false
                     currentProgress = 100
-                    injectScripts(view)
-                    CookieManager.getInstance().flush()
+                    injectScripts(view, url)
+                    runCatching { CookieManager.getInstance().flush() }
                     emitPageState(view, url, loading, currentProgress, false)
                 }
 
                 override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                     super.doUpdateVisitedHistory(view, url, isReload)
                     emitPageState(view, url, loading, currentProgress, false)
-                    injectScripts(view)
+                    injectScripts(view, url)
                 }
 
                 override fun onReceivedError(
@@ -203,7 +229,8 @@ object WebViewController {
                     detail: RenderProcessGoneDetail?,
                 ): Boolean {
                     // Prevent app crash if the Chromium renderer/GPU process terminates
-                    val currentUrl = view?.url ?: AdBlockerEngine.HOME_URL
+                    val currentUrl = view?.url ?: activePlatform.homeUrl
+                    val platformToRestore = activePlatform
                     webViewRef = null
                     mainHandler.post {
                         runCatching {
@@ -211,7 +238,7 @@ object WebViewController {
                             view?.destroy()
                         }
                         if (view != null) {
-                            getOrCreateWebView(view.context, lastSettings).loadUrl(currentUrl)
+                            getOrCreateWebView(view.context, lastSettings, platformToRestore).loadUrl(currentUrl)
                         }
                     }
                     return true
@@ -224,18 +251,20 @@ object WebViewController {
                     val isLoading = newProgress in 1..99
                     emitPageState(view, view?.url, isLoading, newProgress, false)
                     if (newProgress >= 15) {
-                        injectScripts(view)
+                        injectScripts(view, view?.url)
                     }
                 }
 
                 override fun onPermissionRequest(request: PermissionRequest?) {
-                    // Only grant protected media ID if requested by music.youtube.com for DRM audio
+                    // Grant protected media ID (DRM) strictly to YouTube Music and Spotify origins
                     val origin = request?.origin?.toString().orEmpty()
-                    val isYtMusic = origin.startsWith("https://music.youtube.com")
+                    val isAllowedMusicOrigin =
+                        origin.startsWith("https://music.youtube.com") ||
+                            origin.startsWith("https://open.spotify.com")
                     val allowed = request?.resources?.filter {
                         it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
                     }.orEmpty().toTypedArray()
-                    if (isYtMusic && allowed.isNotEmpty()) {
+                    if (isAllowedMusicOrigin && allowed.isNotEmpty()) {
                         request?.grant(allowed)
                     } else {
                         request?.deny()
@@ -243,11 +272,44 @@ object WebViewController {
                 }
             }
 
-            loadUrl(AdBlockerEngine.HOME_URL)
+            loadUrl(initialPlatform.homeUrl)
         }
 
         webViewRef = WeakReference(webView)
         return webView
+    }
+
+    fun switchPlatform(platform: MusicPlatform) {
+        activePlatform = platform
+        adBlocker?.setActivePlatform(platform)
+        mainHandler.post {
+            val view = webViewRef?.get() ?: return@post
+            val currentHost = view.url?.let { runCatching { Uri.parse(it).host?.lowercase(Locale.ROOT) }.getOrNull() }.orEmpty()
+            val expectedHost = when (platform) {
+                MusicPlatform.YOUTUBE_MUSIC -> "music.youtube.com"
+                MusicPlatform.SPOTIFY -> "open.spotify.com"
+            }
+            val alreadyOnPlatform = currentHost == expectedHost || currentHost.endsWith(".$expectedHost")
+            val targetUa = resolveUserAgent(platform, lastSettings)
+            if (view.settings.userAgentString != targetUa) {
+                view.settings.userAgentString = targetUa
+            }
+            if (!alreadyOnPlatform) {
+                pause()
+                _trackState.value = TrackInfo()
+                view.stopLoading()
+                view.clearHistory()
+                view.loadUrl(platform.homeUrl)
+            }
+        }
+    }
+
+    private fun resolveUserAgent(platform: MusicPlatform, settings: BrowserSettings): String {
+        return if (platform.requiresDesktopUserAgent || settings.desktopModeEnabled) {
+            DESKTOP_USER_AGENT
+        } else {
+            MOBILE_USER_AGENT_CLEAN_SUFFIX
+        }
     }
 
     private fun emitPageState(
@@ -257,7 +319,7 @@ object WebViewController {
         progress: Int,
         isOfflineError: Boolean,
     ) {
-        val safeUrl = url ?: AdBlockerEngine.HOME_URL
+        val safeUrl = url ?: activePlatform.homeUrl
         val title = view?.title.orEmpty()
         val canBack = view?.canGoBack() ?: false
         val canForward = view?.canGoForward() ?: false
@@ -282,7 +344,8 @@ object WebViewController {
         settings: BrowserSettings,
         reloadIfUaChanged: Boolean,
     ) {
-        val uaChanged = lastSettings.desktopModeEnabled != settings.desktopModeEnabled
+        val newUa = resolveUserAgent(activePlatform, settings)
+        val uaChanged = view.settings.userAgentString != newUa
         val scriptConfigChanged =
             lastSettings.cosmeticFilterEnabled != settings.cosmeticFilterEnabled ||
                 lastSettings.autoSkipAdsEnabled != settings.autoSkipAdsEnabled ||
@@ -296,27 +359,37 @@ object WebViewController {
         view.keepScreenOn = settings.keepScreenOn
 
         if (uaChanged) {
-            view.settings.userAgentString = if (settings.desktopModeEnabled) {
-                DESKTOP_USER_AGENT
-            } else {
-                MOBILE_USER_AGENT_CLEAN_SUFFIX
-            }
+            view.settings.userAgentString = newUa
             if (reloadIfUaChanged) {
                 view.reload()
             }
         } else if (scriptConfigChanged) {
-            injectScripts(view)
+            injectScripts(view, view.url)
         }
     }
 
-    private fun injectScripts(view: WebView?) {
+    private fun injectScripts(view: WebView?, url: String?) {
         view ?: return
-        val script = YouTubeMusicScripts.buildBootstrapScript(
-            adBlockEnabled = lastSettings.adBlockEnabled,
-            cosmeticFilterEnabled = lastSettings.adBlockEnabled && lastSettings.cosmeticFilterEnabled,
-            autoSkipEnabled = lastSettings.adBlockEnabled && lastSettings.autoSkipAdsEnabled,
-            backgroundAudioEnabled = lastSettings.backgroundAudioEnabled,
-        )
+        val host = url?.let { runCatching { Uri.parse(it).host?.lowercase(Locale.ROOT) }.getOrNull() }.orEmpty()
+        if (host.isNotEmpty() && AUTH_HOSTS.any { host == it || host.endsWith(".$it") }) {
+            return
+        }
+        val useSpotify = host.endsWith("open.spotify.com") || activePlatform == MusicPlatform.SPOTIFY
+        val script = if (useSpotify) {
+            SpotifyScripts.buildBootstrapScript(
+                adBlockEnabled = lastSettings.adBlockEnabled,
+                cosmeticFilterEnabled = lastSettings.adBlockEnabled && lastSettings.cosmeticFilterEnabled,
+                autoSkipEnabled = lastSettings.adBlockEnabled && lastSettings.autoSkipAdsEnabled,
+                backgroundAudioEnabled = lastSettings.backgroundAudioEnabled,
+            )
+        } else {
+            YouTubeMusicScripts.buildBootstrapScript(
+                adBlockEnabled = lastSettings.adBlockEnabled,
+                cosmeticFilterEnabled = lastSettings.adBlockEnabled && lastSettings.cosmeticFilterEnabled,
+                autoSkipEnabled = lastSettings.adBlockEnabled && lastSettings.autoSkipAdsEnabled,
+                backgroundAudioEnabled = lastSettings.backgroundAudioEnabled,
+            )
+        }
         view.evaluateJavascript(script, null)
     }
 
@@ -326,20 +399,55 @@ object WebViewController {
         }
     }
 
-    fun togglePlayPause() = evalJs(YouTubeMusicScripts.TOGGLE_PLAY_PAUSE_JS)
-    fun play() = evalJs(YouTubeMusicScripts.PLAY_JS)
-    fun pause() = evalJs(YouTubeMusicScripts.PAUSE_JS)
-    fun nextTrack() = evalJs(YouTubeMusicScripts.NEXT_TRACK_JS)
-    fun previousTrack() = evalJs(YouTubeMusicScripts.PREVIOUS_TRACK_JS)
-    fun seekToMs(positionMs: Long) = evalJs(YouTubeMusicScripts.seekToSeconds(positionMs / 1000.0))
-    fun seekBySeconds(delta: Double) = evalJs(YouTubeMusicScripts.seekBySeconds(delta))
-    fun setMuted(muted: Boolean) = evalJs(YouTubeMusicScripts.setMuted(muted))
-    fun setPlaybackRate(rate: Float) = evalJs(YouTubeMusicScripts.setPlaybackRate(rate))
+    fun togglePlayPause() = evalJs(
+        if (activePlatform == MusicPlatform.SPOTIFY) SpotifyScripts.TOGGLE_PLAY_PAUSE_JS
+        else YouTubeMusicScripts.TOGGLE_PLAY_PAUSE_JS,
+    )
+
+    fun play() = evalJs(
+        if (activePlatform == MusicPlatform.SPOTIFY) SpotifyScripts.PLAY_JS
+        else YouTubeMusicScripts.PLAY_JS,
+    )
+
+    fun pause() = evalJs(
+        if (activePlatform == MusicPlatform.SPOTIFY) SpotifyScripts.PAUSE_JS
+        else YouTubeMusicScripts.PAUSE_JS,
+    )
+
+    fun nextTrack() = evalJs(
+        if (activePlatform == MusicPlatform.SPOTIFY) SpotifyScripts.NEXT_TRACK_JS
+        else YouTubeMusicScripts.NEXT_TRACK_JS,
+    )
+
+    fun previousTrack() = evalJs(
+        if (activePlatform == MusicPlatform.SPOTIFY) SpotifyScripts.PREVIOUS_TRACK_JS
+        else YouTubeMusicScripts.PREVIOUS_TRACK_JS,
+    )
+
+    fun seekToMs(positionMs: Long) = evalJs(
+        if (activePlatform == MusicPlatform.SPOTIFY) SpotifyScripts.seekToSeconds(positionMs / 1000.0)
+        else YouTubeMusicScripts.seekToSeconds(positionMs / 1000.0),
+    )
+
+    fun seekBySeconds(delta: Double) = evalJs(
+        if (activePlatform == MusicPlatform.SPOTIFY) SpotifyScripts.seekBySeconds(delta)
+        else YouTubeMusicScripts.seekBySeconds(delta),
+    )
+
+    fun setMuted(muted: Boolean) = evalJs(
+        if (activePlatform == MusicPlatform.SPOTIFY) SpotifyScripts.setMuted(muted)
+        else YouTubeMusicScripts.setMuted(muted),
+    )
+
+    fun setPlaybackRate(rate: Float) = evalJs(
+        if (activePlatform == MusicPlatform.SPOTIFY) SpotifyScripts.setPlaybackRate(rate)
+        else YouTubeMusicScripts.setPlaybackRate(rate),
+    )
 
     fun loadAllowedUrl(url: String) {
         mainHandler.post {
             val view = webViewRef?.get() ?: return@post
-            if (adBlocker?.isAllowedNavigationUrl(url) == true) {
+            if (adBlocker?.isAllowedNavigationUrl(url, activePlatform) == true) {
                 view.loadUrl(url)
             }
         }

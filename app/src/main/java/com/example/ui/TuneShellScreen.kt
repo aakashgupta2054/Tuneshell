@@ -46,15 +46,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.browser.WebViewController
+import com.example.model.MusicPlatform
 import com.example.ui.components.AboutDeveloperSheet
 import com.example.ui.components.OfflineOverlay
 import com.example.ui.components.PipPlayerOverlay
+import com.example.ui.components.PlatformChooserScreen
 import com.example.ui.components.TopBrowserBar
 
 @Composable
 fun TuneShellScreen(
     uiState: TuneShellUiState,
     snackbarHostState: SnackbarHostState,
+    onSelectPlatform: (MusicPlatform) -> Unit,
+    onSwitchPlatform: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onDismissNotificationBanner: () -> Unit,
     onBack: () -> Unit,
@@ -64,129 +68,147 @@ fun TuneShellScreen(
     onEnterPip: () -> Unit,
     onRetryLoad: () -> Unit,
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = {
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(bottom = 16.dp),
-                ) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        shape = RoundedCornerShape(14.dp),
-                    )
-                }
-            },
-        ) { _ ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets(0, 0, 0, 0))),
-            ) {
-                TopBrowserBar(
-                    canGoBack = uiState.canGoBack,
-                    isLoading = uiState.isLoading,
-                    loadProgress = uiState.loadProgress,
-                    sessionBlockedCount = uiState.sessionBlockedCount,
-                    onBack = onBack,
-                    onReload = onReload,
-                    onShieldInfoTap = onShieldInfoTap,
-                    onEnterPip = onEnterPip,
-                    modifier = Modifier.statusBarsPadding(),
-                )
+    val activePlatform = uiState.selectedPlatform
 
-                // Optional notification permission hint banner (Android 13+) for lock-screen media controls
-                AnimatedVisibility(
-                    visible = uiState.showNotificationBanner,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shape = RoundedCornerShape(14.dp),
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (activePlatform == null && !uiState.isInPip) {
+            PlatformChooserScreen(
+                onSelectPlatform = onSelectPlatform,
+                onOpenAbout = onShieldInfoTap,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            val resolvedPlatform = activePlatform ?: WebViewController.getActivePlatform()
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(bottom = 16.dp),
+                    ) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                    }
+                },
+            ) { _ ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets(0, 0, 0, 0))),
+                ) {
+                    TopBrowserBar(
+                        activePlatform = resolvedPlatform,
+                        canGoBack = true,
+                        isLoading = uiState.isLoading,
+                        loadProgress = uiState.loadProgress,
+                        sessionBlockedCount = uiState.sessionBlockedCount,
+                        onBack = onBack,
+                        onReload = onReload,
+                        onShieldInfoTap = onShieldInfoTap,
+                        onSwitchPlatform = onSwitchPlatform,
+                        onEnterPip = onEnterPip,
+                        modifier = Modifier.statusBarsPadding(),
+                    )
+
+                    // Optional notification permission hint banner (Android 13+) for lock-screen media controls
+                    AnimatedVisibility(
+                        visible = uiState.showNotificationBanner,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
                     ) {
-                        Row(
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.msg_enable_notifications),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(
-                                onClick = onRequestNotificationPermission,
-                                modifier = Modifier.testTag("notification_allow_button"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.action_allow),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                )
-                            }
-                            IconButton(
-                                onClick = onDismissNotificationBanner,
-                                modifier = Modifier.testTag("notification_dismiss_button"),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = stringResource(R.string.cd_close),
-                                    modifier = Modifier.size(16.dp),
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(18.dp),
                                 )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.msg_enable_notifications),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = onRequestNotificationPermission,
+                                    modifier = Modifier.testTag("notification_allow_button"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.action_allow),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onDismissNotificationBanner,
+                                    modifier = Modifier.testTag("notification_dismiss_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.cd_close),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                // Full-screen unobstructed responsive YouTube Music viewport
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding(),
-                ) {
-                    AndroidView(
-                        factory = { ctx ->
-                            WebViewController.getOrCreateWebView(ctx, uiState.settings)
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    // Full-screen unobstructed responsive YouTube Music / Spotify viewport
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .imePadding(),
+                    ) {
+                        AndroidView(
+                            factory = { ctx ->
+                                WebViewController.getOrCreateWebView(
+                                    context = ctx,
+                                    initialSettings = uiState.settings,
+                                    initialPlatform = resolvedPlatform,
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
 
-                    if (uiState.isOffline) {
-                        OfflineOverlay(onRetry = onRetryLoad)
+                        if (uiState.isOffline) {
+                            OfflineOverlay(onRetry = onRetryLoad)
+                        }
                     }
                 }
             }
-        }
 
-        if (uiState.isInPip) {
-            PipPlayerOverlay(
-                track = uiState.track,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (uiState.isInPip) {
+                PipPlayerOverlay(
+                    track = uiState.track,
+                    activePlatform = resolvedPlatform,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 
@@ -195,6 +217,7 @@ fun TuneShellScreen(
             sessionBlockedCount = uiState.sessionBlockedCount,
             totalBlockedCount = uiState.settings.totalBlockedCount,
             onDismiss = onCloseAbout,
+            onSwitchPlatform = if (activePlatform != null) onSwitchPlatform else null,
         )
     }
 }
