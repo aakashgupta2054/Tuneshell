@@ -25,21 +25,24 @@ object SpotifyScripts {
             };
             window.__tuneShellConfig = CONFIG;
 
-            // --- 0. Enforce crisp 1:1 mobile viewport even with Desktop User-Agent (unlocks full tracks + mobile text size) ---
-            try {
-                let vp = document.querySelector('meta[name="viewport"]');
-                const desiredVp = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
-                if (!vp) {
-                    vp = document.createElement('meta');
-                    vp.name = 'viewport';
-                    vp.content = desiredVp;
-                    (document.head || document.documentElement).appendChild(vp);
-                } else if (!vp.content || vp.content.indexOf('width=device-width') === -1) {
-                    vp.content = desiredVp;
-                }
-            } catch (_) {}
+            // --- 0. Enforce crisp 1:1 responsive viewport across all screen sizes & orientations ---
+            function enforceViewport() {
+                try {
+                    let vp = document.querySelector('meta[name="viewport"]');
+                    const desiredVp = 'width=device-width, initial-scale=1.0, viewport-fit=cover';
+                    if (!vp) {
+                        vp = document.createElement('meta');
+                        vp.name = 'viewport';
+                        vp.content = desiredVp;
+                        (document.head || document.documentElement).appendChild(vp);
+                    } else if (!vp.content || vp.content.indexOf('width=device-width') === -1) {
+                        vp.content = desiredVp;
+                    }
+                } catch (_) {}
+            }
+            enforceViewport();
 
-            // --- 1. Cosmetic Ad & Upgrade Prompt CSS + Mobile-Responsive Skin for Full-Track Spotify Web Player ---
+            // --- 1. Cosmetic Ad & Upgrade Prompt CSS + Full Multi-Breakpoint Responsive Engine ---
             const STYLE_ID = 'tuneshell-spotify-shield-css';
             let existingStyle = document.getElementById(STYLE_ID);
             const adCss = CONFIG.cosmeticFilter ? `
@@ -66,27 +69,57 @@ object SpotifyScripts {
                 }
             ` : '';
 
-            const mobileLayoutCss = `
-                html, body {
-                    overscroll-behavior-y: contain !important;
+            const responsiveLayoutCss = `
+                /* Global fluid guards for every screen size */
+                html, body, #main, .Root {
+                    width: 100% !important;
                     max-width: 100vw !important;
+                    min-width: 0 !important;
                     overflow-x: hidden !important;
+                    overscroll-behavior-y: contain !important;
+                    -webkit-text-size-adjust: 100% !important;
                 }
 
+                #main *, .Root * {
+                    box-sizing: border-box !important;
+                }
+
+                /* Keep modals, dialogs & menus inside any viewport */
+                [role="dialog"],
+                .GenericModal,
+                .GenericModal__overlay > div,
+                [data-tippy-root] {
+                    max-width: 94vw !important;
+                    max-height: 86dvh !important;
+                    overflow-y: auto !important;
+                }
+
+                /* Floating Library toggle defaults hidden on large tablets/desktops (>960px) */
                 #tuneshell-lib-btn,
                 #tuneshell-lib-backdrop {
                     display: none;
                 }
 
-                @media screen and (max-width: 900px) {
-                    /* Force single-column full-width layout instead of cramped 3-column desktop grid */
+                /* =================================================================
+                   BREAKPOINT 1: Phones, Foldables & Compact Tablets (<= 960px)
+                   Converts 3-column desktop grid into crisp single-column layout
+                   ================================================================= */
+                @media screen and (max-width: 960px) {
+                    body {
+                        --left-sidebar-width: 0px !important;
+                        --right-sidebar-width: 0px !important;
+                        --panel-gap: 0px !important;
+                    }
+
                     .Root__top-container,
                     #main .Root__top-container {
                         display: flex !important;
                         flex-direction: column !important;
                         grid-template-columns: 1fr !important;
+                        grid-template-rows: auto minmax(0, 1fr) auto !important;
                         gap: 0 !important;
                         padding: 0 !important;
+                        margin: 0 !important;
                         width: 100vw !important;
                         max-width: 100vw !important;
                         min-width: 0 !important;
@@ -95,13 +128,16 @@ object SpotifyScripts {
                         overflow: hidden !important;
                     }
 
-                    /* Compact single-row top navigation bar */
+                    /* Explicit vertical order regardless of Spotify DOM order */
                     #global-nav-bar,
                     [data-testid="global-nav-bar"] {
+                        order: 1 !important;
+                        display: flex !important;
+                        align-items: center !important;
                         width: 100% !important;
-                        min-width: 0 !important;
                         max-width: 100vw !important;
-                        padding: 6px 8px !important;
+                        min-width: 0 !important;
+                        padding: 6px 10px !important;
                         gap: 6px !important;
                         height: auto !important;
                         min-height: 50px !important;
@@ -109,6 +145,34 @@ object SpotifyScripts {
                         flex: 0 0 auto !important;
                     }
 
+                    .Root__main-view,
+                    [data-testid="main-view-container"],
+                    .main-view-container {
+                        order: 2 !important;
+                        flex: 1 1 auto !important;
+                        width: 100% !important;
+                        max-width: 100vw !important;
+                        min-width: 0 !important;
+                        min-height: 0 !important;
+                        margin: 0 !important;
+                        border-radius: 0 !important;
+                        overflow-x: hidden !important;
+                    }
+
+                    .Root__now-playing-bar,
+                    [data-testid="now-playing-bar"] {
+                        order: 3 !important;
+                        flex: 0 0 auto !important;
+                        width: 100vw !important;
+                        max-width: 100vw !important;
+                        min-width: 0 !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        border-top: 1px solid #262634 !important;
+                        background: #0F0F14 !important;
+                    }
+
+                    /* Hide desktop-only clutter & right sidebar */
                     [data-testid="top-bar-back-button"],
                     [data-testid="top-bar-forward-button"],
                     [data-testid="global-nav-bar"] a[href*="/download"],
@@ -121,11 +185,18 @@ object SpotifyScripts {
                         display: none !important;
                     }
 
-                    /* Make search bar shrink & fit cleanly on narrow phone widths */
-                    [data-testid="global-nav-bar"] form,
-                    [data-testid="search-input"] {
+                    /* Flexible top bar & search input */
+                    [data-testid="global-nav-bar"] > div,
+                    [data-testid="global-nav-bar"] form {
                         min-width: 0 !important;
                         max-width: 100% !important;
+                    }
+                    [data-testid="global-nav-bar"] form {
+                        flex: 1 1 auto !important;
+                    }
+                    [data-testid="search-input"] {
+                        width: 100% !important;
+                        min-width: 0 !important;
                     }
 
                     /* Slide-over drawer for Left Sidebar (Your Library / Playlists) */
@@ -135,7 +206,7 @@ object SpotifyScripts {
                         top: 0 !important;
                         left: 0 !important;
                         bottom: 0 !important;
-                        width: 84vw !important;
+                        width: min(86vw, 340px) !important;
                         max-width: 340px !important;
                         min-width: 0 !important;
                         height: 100vh !important;
@@ -143,9 +214,10 @@ object SpotifyScripts {
                         z-index: 9998 !important;
                         background: #0B0B0F !important;
                         border-right: 1px solid #262634 !important;
-                        transform: translateX(-108%) !important;
+                        transform: translateX(-110%) !important;
                         transition: transform 0.22s ease !important;
                         box-shadow: 8px 0 28px rgba(0, 0, 0, 0.65) !important;
+                        overflow-y: auto !important;
                     }
 
                     body.tuneshell-lib-open #Desktop_LeftSidebar_Id,
@@ -161,37 +233,13 @@ object SpotifyScripts {
                         z-index: 9997 !important;
                     }
 
-                    /* Full-width main music viewport */
-                    .Root__main-view,
-                    [data-testid="main-view-container"],
-                    .main-view-container {
-                        flex: 1 1 auto !important;
-                        width: 100% !important;
-                        max-width: 100vw !important;
-                        min-width: 0 !important;
-                        margin: 0 !important;
-                        border-radius: 0 !important;
-                        overflow-x: hidden !important;
-                    }
-
+                    /* Keep scrolled content clear of floating Library pill */
                     .main-view-container__scroll-node-child,
                     [data-testid="main-view-container__scroll-node-child"] {
-                        padding-bottom: 96px !important;
+                        padding-bottom: 84px !important;
                     }
 
-                    /* Keep desktop bottom player bar clean and compact on mobile */
-                    .Root__now-playing-bar,
-                    [data-testid="now-playing-bar"] {
-                        flex: 0 0 auto !important;
-                        width: 100vw !important;
-                        max-width: 100vw !important;
-                        min-width: 0 !important;
-                        margin: 0 !important;
-                        padding: 0 !important;
-                        border-top: 1px solid #262634 !important;
-                        background: #0F0F14 !important;
-                    }
-
+                    /* Fluid bottom player bar */
                     footer[data-testid="now-playing-bar"] {
                         display: flex !important;
                         flex-direction: row !important;
@@ -205,22 +253,21 @@ object SpotifyScripts {
                         min-width: 0 !important;
                     }
 
-                    /* Left track info takes available width and truncates cleanly */
                     footer[data-testid="now-playing-bar"] > div:first-child {
                         flex: 1 1 auto !important;
                         min-width: 0 !important;
                         width: auto !important;
+                        overflow: hidden !important;
                     }
 
-                    /* Center playback controls stay crisp & compact */
                     footer[data-testid="now-playing-bar"] > div:nth-child(2) {
                         flex: 0 0 auto !important;
                         width: auto !important;
                         min-width: 0 !important;
-                        max-width: 44% !important;
+                        max-width: 48% !important;
                     }
 
-                    /* Hide secondary desktop controls that overflow narrow phones */
+                    /* Hide desktop-only secondary controls that cause overflow */
                     footer[data-testid="now-playing-bar"] > div:last-child,
                     [data-testid="control-button-shuffle"],
                     [data-testid="control-button-repeat"],
@@ -236,18 +283,32 @@ object SpotifyScripts {
                         display: none !important;
                     }
 
+                    /* Fluid inner cards & content spacing */
+                    .contentSpacing {
+                        padding-left: clamp(10px, 3vw, 20px) !important;
+                        padding-right: clamp(10px, 3vw, 20px) !important;
+                    }
+
+                    /* Responsive card shelves */
+                    [data-testid="grid-container"],
+                    .shelfGrid {
+                        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;
+                        gap: 12px !important;
+                    }
+
                     /* Compact floating Library drawer button */
                     #tuneshell-lib-btn {
                         display: flex !important;
                         align-items: center !important;
+                        justify-content: center !important;
                         gap: 5px !important;
                         position: fixed !important;
                         right: 12px !important;
                         bottom: 78px !important;
                         z-index: 9996 !important;
-                        height: 36px !important;
-                        padding: 0 13px !important;
-                        border-radius: 18px !important;
+                        min-height: 38px !important;
+                        padding: 0 14px !important;
+                        border-radius: 19px !important;
                         border: 1px solid rgba(29, 185, 84, 0.55) !important;
                         background: rgba(11, 41, 23, 0.94) !important;
                         color: #2EE06D !important;
@@ -262,6 +323,144 @@ object SpotifyScripts {
                         color: #07070A !important;
                     }
                 }
+
+                /* =================================================================
+                   BREAKPOINT 2: Standard Phones (<= 680px)
+                   Adapts playlist/album headers, tracklists & card grids
+                   ================================================================= */
+                @media screen and (max-width: 680px) {
+                    /* Stack album/playlist hero art and title fluidly */
+                    [data-testid="entity-header"],
+                    .contentSpacing > div:has(h1) {
+                        flex-direction: column !important;
+                        align-items: flex-start !important;
+                        gap: 12px !important;
+                        height: auto !important;
+                        min-height: 0 !important;
+                        padding-top: 12px !important;
+                        padding-bottom: 12px !important;
+                    }
+
+                    [data-testid="entity-image"],
+                    [data-testid="entity-header"] img {
+                        width: clamp(112px, 36vw, 172px) !important;
+                        height: clamp(112px, 36vw, 172px) !important;
+                        min-width: 0 !important;
+                        align-self: center !important;
+                    }
+
+                    h1, [data-testid="entityTitle"] h1 {
+                        font-size: clamp(22px, 6.5vw, 34px) !important;
+                        line-height: 1.15 !important;
+                        word-break: break-word !important;
+                    }
+
+                    /* Clean 3-column mobile tracklist: # | Title+Artist | Duration/Action */
+                    [data-testid="tracklist-row"],
+                    [data-testid="top-sentinel"] + div[role="row"],
+                    div[role="row"][aria-rowindex] {
+                        grid-template-columns: 28px minmax(0, 1fr) auto !important;
+                        gap: 8px !important;
+                        padding: 6px 8px !important;
+                    }
+
+                    /* Hide album & date-added columns on phones */
+                    [data-testid="tracklist-row"] > div[aria-colindex="3"],
+                    [data-testid="tracklist-row"] > div[aria-colindex="4"],
+                    [data-testid="tracklist-header"] > div[aria-colindex="3"],
+                    [data-testid="tracklist-header"] > div[aria-colindex="4"],
+                    [data-testid="tracklist-header"] {
+                        display: none !important;
+                    }
+
+                    /* 2-column fluid shelves for home/search cards */
+                    [data-testid="grid-container"],
+                    .shelfGrid {
+                        grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)) !important;
+                        gap: 10px !important;
+                    }
+
+                    footer[data-testid="now-playing-bar"] {
+                        height: 64px !important;
+                        min-height: 64px !important;
+                        padding: 4px 8px !important;
+                    }
+
+                    footer[data-testid="now-playing-bar"] [data-testid="cover-art-image"] {
+                        width: 44px !important;
+                        height: 44px !important;
+                    }
+
+                    #tuneshell-lib-btn {
+                        bottom: 74px !important;
+                    }
+                }
+
+                /* =================================================================
+                   BREAKPOINT 3: Extra-Small / Compact Phones (<= 380px)
+                   Ensures zero horizontal clipping on 320px-380px screens
+                   ================================================================= */
+                @media screen and (max-width: 380px) {
+                    #global-nav-bar,
+                    [data-testid="global-nav-bar"] {
+                        padding: 4px 6px !important;
+                        gap: 4px !important;
+                        min-height: 44px !important;
+                    }
+
+                    [data-testid="grid-container"],
+                    .shelfGrid {
+                        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                        gap: 8px !important;
+                    }
+
+                    footer[data-testid="now-playing-bar"] {
+                        height: 60px !important;
+                        min-height: 60px !important;
+                        gap: 4px !important;
+                    }
+
+                    footer[data-testid="now-playing-bar"] [data-testid="cover-art-image"] {
+                        width: 38px !important;
+                        height: 38px !important;
+                    }
+
+                    /* On ultra-narrow phones keep Play/Pause + Next cleanly visible */
+                    [data-testid="control-button-skip-back"] {
+                        display: none !important;
+                    }
+
+                    #tuneshell-lib-btn {
+                        right: 8px !important;
+                        bottom: 68px !important;
+                        min-height: 34px !important;
+                        padding: 0 11px !important;
+                        font-size: 11px !important;
+                    }
+                }
+
+                /* =================================================================
+                   BREAKPOINT 4: Short Landscape Screens (max-height: 500px)
+                   Maximizes vertical browsing area in landscape mode
+                   ================================================================= */
+                @media screen and (max-height: 500px) {
+                    #global-nav-bar,
+                    [data-testid="global-nav-bar"] {
+                        min-height: 42px !important;
+                        padding: 3px 8px !important;
+                    }
+
+                    footer[data-testid="now-playing-bar"] {
+                        height: 52px !important;
+                        min-height: 52px !important;
+                        padding: 2px 10px !important;
+                    }
+
+                    #tuneshell-lib-btn {
+                        bottom: 60px !important;
+                        min-height: 32px !important;
+                    }
+                }
             `;
 
             if (!existingStyle) {
@@ -269,18 +468,22 @@ object SpotifyScripts {
                 existingStyle.id = STYLE_ID;
                 (document.head || document.documentElement).appendChild(existingStyle);
             }
-            existingStyle.textContent = adCss + mobileLayoutCss;
+            existingStyle.textContent = adCss + responsiveLayoutCss;
 
-            // Install Library drawer toggle pill once
+            // Install Library drawer toggle pill & resize/orientation listeners once
             try {
+                function closeLibDrawer() {
+                    if (document.body) {
+                        document.body.classList.remove('tuneshell-lib-open');
+                    }
+                    const b = document.getElementById('tuneshell-lib-btn');
+                    if (b) b.textContent = 'Library';
+                }
+
                 if (!document.getElementById('tuneshell-lib-backdrop') && document.body) {
                     const backdrop = document.createElement('div');
                     backdrop.id = 'tuneshell-lib-backdrop';
-                    backdrop.addEventListener('click', function() {
-                        document.body.classList.remove('tuneshell-lib-open');
-                        const b = document.getElementById('tuneshell-lib-btn');
-                        if (b) b.textContent = 'Library';
-                    });
+                    backdrop.addEventListener('click', closeLibDrawer);
                     document.body.appendChild(backdrop);
                 }
                 if (!document.getElementById('tuneshell-lib-btn') && document.body) {
@@ -302,11 +505,22 @@ object SpotifyScripts {
                         if (!document.body || !document.body.classList.contains('tuneshell-lib-open')) return;
                         const target = e.target;
                         if (target && target.closest && target.closest('#Desktop_LeftSidebar_Id a, .Root__nav-bar a')) {
-                            document.body.classList.remove('tuneshell-lib-open');
-                            const b = document.getElementById('tuneshell-lib-btn');
-                            if (b) b.textContent = 'Library';
+                            closeLibDrawer();
                         }
                     }, true);
+                }
+                if (!window.__tuneShellResizeInstalled) {
+                    window.__tuneShellResizeInstalled = true;
+                    const onViewportChange = function() {
+                        enforceViewport();
+                        if (window.innerWidth > 960) {
+                            closeLibDrawer();
+                        }
+                    };
+                    window.addEventListener('resize', onViewportChange);
+                    window.addEventListener('orientationchange', function() {
+                        setTimeout(onViewportChange, 120);
+                    });
                 }
             } catch (_) {}
 
