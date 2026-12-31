@@ -103,7 +103,7 @@
     <string name="chooser_ytm_title">YouTube Music</string>
     <string name="chooser_ytm_subtitle">Ad-free streaming, auto-skip &amp; lock-screen controls</string>
     <string name="chooser_spotify_title">Spotify</string>
-    <string name="chooser_spotify_subtitle">Mobile web player with ad shield, background audio &amp; PiP</string>
+    <string name="chooser_spotify_subtitle">Full songs in mobile layout, ad shield &amp; PiP</string>
     <string name="chooser_open_action">Launch</string>
     <string name="chooser_developer_footer">About &amp; Developer • Akash Gupta</string>
     <string name="developer_section_label">DEVELOPER</string>

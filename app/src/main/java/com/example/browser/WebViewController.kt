@@ -323,12 +323,18 @@ object WebViewController {
         platform: MusicPlatform,
         settings: BrowserSettings,
     ): String {
+        val defaultUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull().orEmpty()
         if (platform.requiresDesktopUserAgent || settings.desktopModeEnabled) {
-            return DESKTOP_USER_AGENT
+            // Keep real device WebView Chromium version so Spotify unlocks full tracks & matches Widevine EME
+            val chromeVersion = Regex("Chrome/([\\d.]+)").find(defaultUa)?.groupValues?.getOrNull(1)
+            return if (!chromeVersion.isNullOrBlank()) {
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
+            } else {
+                DESKTOP_USER_AGENT
+            }
         }
         // Derive clean mobile Chrome UA from the real device WebView engine so Chromium version matches DRM/EME
-        val defaultUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
-        if (!defaultUa.isNullOrBlank()) {
+        if (defaultUa.isNotBlank()) {
             val cleaned = defaultUa
                 .replace("; wv", "")
                 .replace(Regex("Version/\\d+\\.\\d+\\s*"), "")

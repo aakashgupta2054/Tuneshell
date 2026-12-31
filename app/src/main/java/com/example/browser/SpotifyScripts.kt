@@ -25,47 +25,290 @@ object SpotifyScripts {
             };
             window.__tuneShellConfig = CONFIG;
 
-            // --- 1. Cosmetic Ad & Upgrade Prompt CSS for Spotify Web Player ---
+            // --- 0. Enforce crisp 1:1 mobile viewport even with Desktop User-Agent (unlocks full tracks + mobile text size) ---
+            try {
+                let vp = document.querySelector('meta[name="viewport"]');
+                const desiredVp = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
+                if (!vp) {
+                    vp = document.createElement('meta');
+                    vp.name = 'viewport';
+                    vp.content = desiredVp;
+                    (document.head || document.documentElement).appendChild(vp);
+                } else if (!vp.content || vp.content.indexOf('width=device-width') === -1) {
+                    vp.content = desiredVp;
+                }
+            } catch (_) {}
+
+            // --- 1. Cosmetic Ad & Upgrade Prompt CSS + Mobile-Responsive Skin for Full-Track Spotify Web Player ---
             const STYLE_ID = 'tuneshell-spotify-shield-css';
             let existingStyle = document.getElementById(STYLE_ID);
-            if (CONFIG.cosmeticFilter) {
-                const css = `
-                    [data-testid="leaderboard-ad"],
-                    [data-testid="ad-slot"],
-                    [data-testid="npv-ad-container"],
-                    [data-testid="upgrade-button"],
-                    [data-testid="hpto-parent-container"],
-                    [data-testid="billboard-minimized"],
-                    [data-testid="in-stream-ad"],
-                    button[title*="Upgrade to Premium" i],
-                    [aria-label*="Upgrade to Premium" i],
-                    [class*="BannerAd"],
-                    [class*="AdSlot"],
-                    [id*="ad-slot"],
-                    .leaderboard-ad,
-                    .sponsored-playlist {
-                        display: none !important;
-                        visibility: hidden !important;
-                        height: 0 !important;
-                        max-height: 0 !important;
-                        overflow: hidden !important;
-                        pointer-events: none !important;
-                    }
-                    html, body {
-                        overscroll-behavior-y: contain !important;
+            const adCss = CONFIG.cosmeticFilter ? `
+                [data-testid="leaderboard-ad"],
+                [data-testid="ad-slot"],
+                [data-testid="npv-ad-container"],
+                [data-testid="upgrade-button"],
+                [data-testid="hpto-parent-container"],
+                [data-testid="billboard-minimized"],
+                [data-testid="in-stream-ad"],
+                button[title*="Upgrade to Premium" i],
+                [aria-label*="Upgrade to Premium" i],
+                [class*="BannerAd"],
+                [class*="AdSlot"],
+                [id*="ad-slot"],
+                .leaderboard-ad,
+                .sponsored-playlist {
+                    display: none !important;
+                    visibility: hidden !important;
+                    height: 0 !important;
+                    max-height: 0 !important;
+                    overflow: hidden !important;
+                    pointer-events: none !important;
+                }
+            ` : '';
+
+            const mobileLayoutCss = `
+                html, body {
+                    overscroll-behavior-y: contain !important;
+                    max-width: 100vw !important;
+                    overflow-x: hidden !important;
+                }
+
+                #tuneshell-lib-btn,
+                #tuneshell-lib-backdrop {
+                    display: none;
+                }
+
+                @media screen and (max-width: 900px) {
+                    /* Force single-column full-width layout instead of cramped 3-column desktop grid */
+                    .Root__top-container,
+                    #main .Root__top-container {
+                        display: flex !important;
+                        flex-direction: column !important;
+                        grid-template-columns: 1fr !important;
+                        gap: 0 !important;
+                        padding: 0 !important;
+                        width: 100vw !important;
                         max-width: 100vw !important;
+                        min-width: 0 !important;
+                        height: 100vh !important;
+                        height: 100dvh !important;
+                        overflow: hidden !important;
+                    }
+
+                    /* Compact single-row top navigation bar */
+                    #global-nav-bar,
+                    [data-testid="global-nav-bar"] {
+                        width: 100% !important;
+                        min-width: 0 !important;
+                        max-width: 100vw !important;
+                        padding: 6px 8px !important;
+                        gap: 6px !important;
+                        height: auto !important;
+                        min-height: 50px !important;
+                        margin: 0 !important;
+                        flex: 0 0 auto !important;
+                    }
+
+                    [data-testid="top-bar-back-button"],
+                    [data-testid="top-bar-forward-button"],
+                    [data-testid="global-nav-bar"] a[href*="/download"],
+                    [data-testid="whats-new-feed-button"],
+                    [data-testid="friend-activity-button"],
+                    .Root__top-container .LayoutResizer__resize-bar,
+                    .Root__right-sidebar,
+                    [data-testid="right-sidebar"],
+                    aside[aria-label*="Now playing" i] {
+                        display: none !important;
+                    }
+
+                    /* Make search bar shrink & fit cleanly on narrow phone widths */
+                    [data-testid="global-nav-bar"] form,
+                    [data-testid="search-input"] {
+                        min-width: 0 !important;
+                        max-width: 100% !important;
+                    }
+
+                    /* Slide-over drawer for Left Sidebar (Your Library / Playlists) */
+                    #Desktop_LeftSidebar_Id,
+                    .Root__nav-bar {
+                        position: fixed !important;
+                        top: 0 !important;
+                        left: 0 !important;
+                        bottom: 0 !important;
+                        width: 84vw !important;
+                        max-width: 340px !important;
+                        min-width: 0 !important;
+                        height: 100vh !important;
+                        height: 100dvh !important;
+                        z-index: 9998 !important;
+                        background: #0B0B0F !important;
+                        border-right: 1px solid #262634 !important;
+                        transform: translateX(-108%) !important;
+                        transition: transform 0.22s ease !important;
+                        box-shadow: 8px 0 28px rgba(0, 0, 0, 0.65) !important;
+                    }
+
+                    body.tuneshell-lib-open #Desktop_LeftSidebar_Id,
+                    body.tuneshell-lib-open .Root__nav-bar {
+                        transform: translateX(0) !important;
+                    }
+
+                    body.tuneshell-lib-open #tuneshell-lib-backdrop {
+                        display: block !important;
+                        position: fixed !important;
+                        inset: 0 !important;
+                        background: rgba(0, 0, 0, 0.58) !important;
+                        z-index: 9997 !important;
+                    }
+
+                    /* Full-width main music viewport */
+                    .Root__main-view,
+                    [data-testid="main-view-container"],
+                    .main-view-container {
+                        flex: 1 1 auto !important;
+                        width: 100% !important;
+                        max-width: 100vw !important;
+                        min-width: 0 !important;
+                        margin: 0 !important;
+                        border-radius: 0 !important;
                         overflow-x: hidden !important;
                     }
-                `;
-                if (!existingStyle) {
-                    existingStyle = document.createElement('style');
-                    existingStyle.id = STYLE_ID;
-                    (document.head || document.documentElement).appendChild(existingStyle);
+
+                    .main-view-container__scroll-node-child,
+                    [data-testid="main-view-container__scroll-node-child"] {
+                        padding-bottom: 96px !important;
+                    }
+
+                    /* Keep desktop bottom player bar clean and compact on mobile */
+                    .Root__now-playing-bar,
+                    [data-testid="now-playing-bar"] {
+                        flex: 0 0 auto !important;
+                        width: 100vw !important;
+                        max-width: 100vw !important;
+                        min-width: 0 !important;
+                        margin: 0 !important;
+                        padding: 0 !important;
+                        border-top: 1px solid #262634 !important;
+                        background: #0F0F14 !important;
+                    }
+
+                    footer[data-testid="now-playing-bar"] {
+                        display: flex !important;
+                        flex-direction: row !important;
+                        align-items: center !important;
+                        justify-content: space-between !important;
+                        gap: 8px !important;
+                        height: 68px !important;
+                        min-height: 68px !important;
+                        padding: 6px 10px !important;
+                        width: 100% !important;
+                        min-width: 0 !important;
+                    }
+
+                    /* Left track info takes available width and truncates cleanly */
+                    footer[data-testid="now-playing-bar"] > div:first-child {
+                        flex: 1 1 auto !important;
+                        min-width: 0 !important;
+                        width: auto !important;
+                    }
+
+                    /* Center playback controls stay crisp & compact */
+                    footer[data-testid="now-playing-bar"] > div:nth-child(2) {
+                        flex: 0 0 auto !important;
+                        width: auto !important;
+                        min-width: 0 !important;
+                        max-width: 44% !important;
+                    }
+
+                    /* Hide secondary desktop controls that overflow narrow phones */
+                    footer[data-testid="now-playing-bar"] > div:last-child,
+                    [data-testid="control-button-shuffle"],
+                    [data-testid="control-button-repeat"],
+                    [data-testid="playback-position"],
+                    [data-testid="playback-duration"],
+                    [data-testid="playback-progressbar"],
+                    [data-testid="volume-bar"],
+                    [data-testid="control-button-npv"],
+                    [data-testid="lyrics-button"],
+                    [data-testid="control-button-queue"],
+                    [data-testid="fullscreen-mode-button"],
+                    [data-testid="pip-toggle-button"] {
+                        display: none !important;
+                    }
+
+                    /* Compact floating Library drawer button */
+                    #tuneshell-lib-btn {
+                        display: flex !important;
+                        align-items: center !important;
+                        gap: 5px !important;
+                        position: fixed !important;
+                        right: 12px !important;
+                        bottom: 78px !important;
+                        z-index: 9996 !important;
+                        height: 36px !important;
+                        padding: 0 13px !important;
+                        border-radius: 18px !important;
+                        border: 1px solid rgba(29, 185, 84, 0.55) !important;
+                        background: rgba(11, 41, 23, 0.94) !important;
+                        color: #2EE06D !important;
+                        font-size: 12px !important;
+                        font-weight: 600 !important;
+                        font-family: sans-serif !important;
+                        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5) !important;
+                    }
+
+                    body.tuneshell-lib-open #tuneshell-lib-btn {
+                        background: #1DB954 !important;
+                        color: #07070A !important;
+                    }
                 }
-                existingStyle.textContent = css;
-            } else if (existingStyle) {
-                existingStyle.remove();
+            `;
+
+            if (!existingStyle) {
+                existingStyle = document.createElement('style');
+                existingStyle.id = STYLE_ID;
+                (document.head || document.documentElement).appendChild(existingStyle);
             }
+            existingStyle.textContent = adCss + mobileLayoutCss;
+
+            // Install Library drawer toggle pill once
+            try {
+                if (!document.getElementById('tuneshell-lib-backdrop') && document.body) {
+                    const backdrop = document.createElement('div');
+                    backdrop.id = 'tuneshell-lib-backdrop';
+                    backdrop.addEventListener('click', function() {
+                        document.body.classList.remove('tuneshell-lib-open');
+                        const b = document.getElementById('tuneshell-lib-btn');
+                        if (b) b.textContent = 'Library';
+                    });
+                    document.body.appendChild(backdrop);
+                }
+                if (!document.getElementById('tuneshell-lib-btn') && document.body) {
+                    const btn = document.createElement('button');
+                    btn.id = 'tuneshell-lib-btn';
+                    btn.type = 'button';
+                    btn.textContent = 'Library';
+                    btn.setAttribute('aria-label', 'Toggle Spotify Library');
+                    btn.addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        const opened = document.body.classList.toggle('tuneshell-lib-open');
+                        btn.textContent = opened ? 'Close' : 'Library';
+                    });
+                    document.body.appendChild(btn);
+                }
+                if (!window.__tuneShellLibAutoCloseInstalled) {
+                    window.__tuneShellLibAutoCloseInstalled = true;
+                    document.addEventListener('click', function(e) {
+                        if (!document.body || !document.body.classList.contains('tuneshell-lib-open')) return;
+                        const target = e.target;
+                        if (target && target.closest && target.closest('#Desktop_LeftSidebar_Id a, .Root__nav-bar a')) {
+                            document.body.classList.remove('tuneshell-lib-open');
+                            const b = document.getElementById('tuneshell-lib-btn');
+                            if (b) b.textContent = 'Library';
+                        }
+                    }, true);
+                }
+            } catch (_) {}
 
             // --- 2. Prevent Page Visibility / Blur Pausing for Background Audio ---
             if (CONFIG.backgroundKeepAlive && !window.__tuneShellVisibilityPatched) {
