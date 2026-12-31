@@ -37,7 +37,6 @@ object SpotifyScripts {
                     [data-testid="hpto-parent-container"],
                     [data-testid="billboard-minimized"],
                     [data-testid="in-stream-ad"],
-                    a[href*="/premium"],
                     button[title*="Upgrade to Premium" i],
                     [aria-label*="Upgrade to Premium" i],
                     [class*="BannerAd"],
@@ -54,6 +53,8 @@ object SpotifyScripts {
                     }
                     html, body {
                         overscroll-behavior-y: contain !important;
+                        max-width: 100vw !important;
+                        overflow-x: hidden !important;
                     }
                 `;
                 if (!existingStyle) {
@@ -143,21 +144,29 @@ object SpotifyScripts {
 
                 function isBlockedSpotifyUrl(url) {
                     const lower = (url || '').toLowerCase();
+                    if (
+                        lower.indexOf('widevine') !== -1 ||
+                        lower.indexOf('license') !== -1 ||
+                        lower.indexOf('playback') !== -1 ||
+                        lower.indexOf('connect-state') !== -1 ||
+                        lower.indexOf('melody') !== -1 ||
+                        lower.indexOf('gabo-receiver') !== -1
+                    ) {
+                        return false;
+                    }
                     return (
                         lower.indexOf('/ads/') !== -1 ||
                         lower.indexOf('/ad-logic/') !== -1 ||
-                        lower.indexOf('/gabo-receiver-service/') !== -1 ||
-                        lower.indexOf('/melody/v1/check_scope') !== -1 ||
-                        lower.indexOf('/api/v1/ad') !== -1 ||
+                        lower.indexOf('/api/v1/ads/') !== -1 ||
                         lower.indexOf('/ad_break') !== -1 ||
                         lower.indexOf('/sponsored') !== -1 ||
+                        lower.indexOf('/ad-metadata') !== -1 ||
                         lower.indexOf('adeventtracker.spotify.com') !== -1 ||
-                        lower.indexOf('bloodhound.spotify.com') !== -1 ||
                         lower.indexOf('doubleclick.net') !== -1
                     );
                 }
 
-                const AD_KEYS = ['ads', 'ad_slots', 'adSlots', 'sponsored', 'adBreak'];
+                const AD_KEYS = ['ad_slots', 'adSlots', 'adBreak'];
                 function stripSpotifyAds(obj, depth) {
                     if (!obj || typeof obj !== 'object' || depth > 3) return false;
                     let stripped = false;
@@ -174,10 +183,6 @@ object SpotifyScripts {
                             }
                         }
                     }
-                    if (obj.ad && typeof obj.ad === 'object') {
-                        delete obj.ad;
-                        stripped = true;
-                    }
                     return stripped;
                 }
 
@@ -185,12 +190,15 @@ object SpotifyScripts {
                     const origJson = Response.prototype.json;
                     Response.prototype.json = function() {
                         const resp = this;
+                        const url = (resp && resp.url) ? resp.url.toLowerCase() : '';
+                        const shouldInspect =
+                            url.indexOf('/ads/') !== -1 ||
+                            url.indexOf('/ad-logic/') !== -1 ||
+                            url.indexOf('/ad_break') !== -1 ||
+                            url.indexOf('/ad-metadata') !== -1;
                         return origJson.call(resp).then(function(data) {
-                            if (window.__tuneShellConfig && window.__tuneShellConfig.adBlock && data && typeof data === 'object') {
-                                const url = (resp && resp.url) ? resp.url.toLowerCase() : '';
-                                if (url.indexOf('spotify.com') !== -1 || url.indexOf('ad') !== -1) {
-                                    if (stripSpotifyAds(data, 0)) reportAdBlocked();
-                                }
+                            if (shouldInspect && window.__tuneShellConfig && window.__tuneShellConfig.adBlock && data && typeof data === 'object') {
+                                if (stripSpotifyAds(data, 0)) reportAdBlocked();
                             }
                             return data;
                         });
@@ -214,11 +222,11 @@ object SpotifyScripts {
             }
 
             // --- 5. Install continuous observer loop once ---
-            if (window.__tuneShellLoopInstalled) {
+            if (window.__tuneShellSpotifyLoopInstalled) {
                 if (window.__tuneShellPushState) window.__tuneShellPushState();
                 return;
             }
-            window.__tuneShellLoopInstalled = true;
+            window.__tuneShellSpotifyLoopInstalled = true;
 
             let wasMutedForAd = false;
             let mutedViaButtonForAd = false;
@@ -262,7 +270,7 @@ object SpotifyScripts {
 
                 const msMeta = (navigator.mediaSession && navigator.mediaSession.metadata) || null;
                 const msTitle = ((msMeta && msMeta.title) ? msMeta.title : '').trim().toLowerCase();
-                if (msTitle === 'advertisement' || msTitle === 'spotify advertisement' || msTitle === 'spotify') {
+                if (msTitle === 'advertisement' || msTitle === 'spotify advertisement') {
                     return true;
                 }
 
@@ -271,7 +279,7 @@ object SpotifyScripts {
                 if (domTitle === 'advertisement' || domTitle === 'spotify advertisement') return true;
 
                 const adLabel = document.querySelector('[data-testid="now-playing-bar"] [data-testid="ad-slot"], [data-testid="now-playing-widget"] [aria-label*="Advertisement" i]');
-                if (adLabel) return true;
+                if (adLabel && adLabel.offsetParent !== null) return true;
 
                 return false;
             }
@@ -317,10 +325,9 @@ object SpotifyScripts {
                         }
                     }
                     if (media) {
-                        if (Number.isFinite(media.duration) && media.duration > 0 && media.duration < 90) {
-                            try { media.currentTime = Math.max(0, media.duration - 0.1); } catch (_) {}
-                        } else if (media.playbackRate < 8) {
-                            try { media.playbackRate = 16; } catch (_) {}
+                        const isSeekable = Boolean(media.seekable && media.seekable.length > 0);
+                        if (isSeekable && Number.isFinite(media.duration) && media.duration > 0 && media.duration < 45) {
+                            try { media.currentTime = Math.max(0, media.duration - 0.15); } catch (_) {}
                         }
                     }
                     const now = Date.now();

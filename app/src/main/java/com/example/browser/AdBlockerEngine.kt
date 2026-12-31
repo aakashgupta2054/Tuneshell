@@ -87,6 +87,20 @@ class AdBlockerEngine(
             }
         }
 
+        // Never block Spotify DRM Widevine licenses, playback APIs, auth tokens, or init scopes
+        if (host.contains("spotify.com") && (
+                path.contains("widevine") ||
+                    path.contains("license") ||
+                    path.contains("playback") ||
+                    path.contains("connect-state") ||
+                    path.contains("token") ||
+                    path.contains("melody") ||
+                    path.contains("gabo-receiver")
+                )
+        ) {
+            return null
+        }
+
         // 1. Check user-defined custom filter rules
         val userRules = customRules.get()
         for (rule in userRules) {
@@ -147,9 +161,7 @@ class AdBlockerEngine(
                     lower.contains("get_midroll_info") ||
                     lower.contains("/ads/") ||
                     lower.contains("/ad-logic/") ||
-                    lower.contains("/gabo-receiver-service/") ||
-                    lower.contains("/melody/v1/check_scope") ||
-                    lower.contains("/api/v1/ad") -> {
+                    lower.contains("/api/v1/ads/") -> {
                     WebResourceResponse(
                         "application/json",
                         "utf-8",
@@ -314,13 +326,10 @@ class AdBlockerEngine(
         private val SPOTIFY_BLOCKED_PATH_PATTERNS = listOf(
             "/ads/",
             "/ad-logic/",
-            "/gabo-receiver-service/",
-            "/melody/v1/check_scope",
-            "/api/v1/ad",
+            "/api/v1/ads/",
             "/ad_break",
             "/sponsored",
             "/ad-metadata",
-            "/adsenabled",
         )
     }
 }

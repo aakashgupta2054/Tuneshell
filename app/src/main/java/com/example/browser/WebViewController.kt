@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
@@ -118,6 +119,7 @@ object WebViewController {
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
             setBackgroundColor(android.graphics.Color.parseColor("#0B0B0F"))
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             allowBackgroundPlayback = initialSettings.backgroundAudioEnabled
             keepScreenOn = initialSettings.keepScreenOn
 
@@ -128,7 +130,7 @@ object WebViewController {
                 mediaPlaybackRequiresUserGesture = false
                 allowFileAccess = false
                 allowContentAccess = false
-                loadWithOverviewMode = true
+                loadWithOverviewMode = false
                 useWideViewPort = true
                 builtInZoomControls = false
                 displayZoomControls = false
@@ -136,7 +138,7 @@ object WebViewController {
                 cacheMode = WebSettings.LOAD_DEFAULT
                 javaScriptCanOpenWindowsAutomatically = false
                 setSupportMultipleWindows(false)
-                userAgentString = resolveUserAgent(initialPlatform, initialSettings)
+                userAgentString = resolveUserAgent(context.applicationContext, initialPlatform, initialSettings)
             }
 
             val musicWebView = this
@@ -168,7 +170,13 @@ object WebViewController {
                     view: WebView?,
                     request: WebResourceRequest?,
                 ): Boolean {
-                    val targetUrl = request?.url?.toString() ?: return true
+                    val targetUri = request?.url ?: return true
+                    val scheme = targetUri.scheme?.lowercase(Locale.ROOT).orEmpty()
+                    // Silently suppress native app-launch redirects (e.g. Spotify mobile web "Open App")
+                    if (scheme == "spotify" || scheme == "intent" || scheme == "market") {
+                        return true
+                    }
+                    val targetUrl = targetUri.toString()
                     val isAllowed = engine.isAllowedNavigationUrl(targetUrl, activePlatform)
                     if (!isAllowed) {
                         val platformSnapshot = activePlatform
@@ -256,18 +264,24 @@ object WebViewController {
                 }
 
                 override fun onPermissionRequest(request: PermissionRequest?) {
-                    // Grant protected media ID (DRM) strictly to YouTube Music and Spotify origins
-                    val origin = request?.origin?.toString().orEmpty()
+                    request ?: return
+                    // Grant protected media ID (Widevine DRM) strictly to YouTube Music and Spotify origins
+                    val host = request.origin?.host?.lowercase(Locale.ROOT).orEmpty()
                     val isAllowedMusicOrigin =
-                        origin.startsWith("https://music.youtube.com") ||
-                            origin.startsWith("https://open.spotify.com")
-                    val allowed = request?.resources?.filter {
+                        host == "music.youtube.com" ||
+                            host == "open.spotify.com" ||
+                            host.endsWith(".spotify.com")
+                    val allowed = request.resources?.filter {
                         it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
                     }.orEmpty().toTypedArray()
-                    if (isAllowedMusicOrigin && allowed.isNotEmpty()) {
-                        request?.grant(allowed)
-                    } else {
-                        request?.deny()
+                    mainHandler.post {
+                        runCatching {
+                            if (isAllowedMusicOrigin && allowed.isNotEmpty()) {
+                                request.grant(allowed)
+                            } else {
+                                request.deny()
+                            }
+                        }
                     }
                 }
             }
@@ -290,7 +304,7 @@ object WebViewController {
                 MusicPlatform.SPOTIFY -> "open.spotify.com"
             }
             val alreadyOnPlatform = currentHost == expectedHost || currentHost.endsWith(".$expectedHost")
-            val targetUa = resolveUserAgent(platform, lastSettings)
+            val targetUa = resolveUserAgent(view.context, platform, lastSettings)
             if (view.settings.userAgentString != targetUa) {
                 view.settings.userAgentString = targetUa
             }
@@ -304,12 +318,27 @@ object WebViewController {
         }
     }
 
-    private fun resolveUserAgent(platform: MusicPlatform, settings: BrowserSettings): String {
-        return if (platform.requiresDesktopUserAgent || settings.desktopModeEnabled) {
-            DESKTOP_USER_AGENT
-        } else {
-            MOBILE_USER_AGENT_CLEAN_SUFFIX
+    private fun resolveUserAgent(
+        context: Context,
+        platform: MusicPlatform,
+        settings: BrowserSettings,
+    ): String {
+        if (platform.requiresDesktopUserAgent || settings.desktopModeEnabled) {
+            return DESKTOP_USER_AGENT
         }
+        // Derive clean mobile Chrome UA from the real device WebView engine so Chromium version matches DRM/EME
+        val defaultUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
+        if (!defaultUa.isNullOrBlank()) {
+            val cleaned = defaultUa
+                .replace("; wv", "")
+                .replace(Regex("Version/\\d+\\.\\d+\\s*"), "")
+                .replace(Regex("\\s{2,}"), " ")
+                .trim()
+            if (cleaned.contains("Mobile") && cleaned.contains("Chrome/")) {
+                return cleaned
+            }
+        }
+        return MOBILE_USER_AGENT_CLEAN_SUFFIX
     }
 
     private fun emitPageState(
@@ -344,7 +373,7 @@ object WebViewController {
         settings: BrowserSettings,
         reloadIfUaChanged: Boolean,
     ) {
-        val newUa = resolveUserAgent(activePlatform, settings)
+        val newUa = resolveUserAgent(view.context, activePlatform, settings)
         val uaChanged = view.settings.userAgentString != newUa
         val scriptConfigChanged =
             lastSettings.cosmeticFilterEnabled != settings.cosmeticFilterEnabled ||

@@ -62,7 +62,7 @@ enum class MusicPlatform(
         homeUrl = "https://open.spotify.com/",
         domainLabel = "open.spotify.com",
         displayName = "Spotify",
-        requiresDesktopUserAgent = true,
+        requiresDesktopUserAgent = false,
     ),
 }
 
