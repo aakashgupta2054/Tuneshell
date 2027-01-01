@@ -117,6 +117,7 @@
     <string name="msg_rule_added">Block rule added</string>
     <string name="msg_rule_invalid">Enter a valid domain or path pattern</string>
     <string name="msg_pip_unavailable">Picture-in-Picture is not supported on this device</string>
+    <string name="msg_spotify_drm_error">This phone\'s WebView blocked Spotify Widevine DRM. Update Android System WebView from Play Store.</string>
     <string name="msg_sleep_timer_set">Sleep timer set for %1$d min</string>
     <string name="msg_sleep_timer_off">Sleep timer cancelled</string>
     <string name="msg_offline">No internet connection. Reconnect to keep streaming.</string>

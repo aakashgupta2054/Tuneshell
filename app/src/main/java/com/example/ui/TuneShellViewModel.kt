@@ -170,6 +170,10 @@ class TuneShellViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
+    fun onSpotifyDrmError() {
+        _events.tryEmit(UiEvent.ShowMessage(R.string.msg_spotify_drm_error))
+    }
+
     fun onShieldInfoTap() {
         _uiState.update { it.copy(isAboutSheetOpen = true) }
     }

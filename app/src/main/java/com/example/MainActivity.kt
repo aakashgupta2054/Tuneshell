@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
             onAdSkipped = { viewModel.onAdSkipped() },
             onBlocked = { entry -> viewModel.onAdOrTrackerBlocked(entry) },
             onExternalBlocked = { platform -> viewModel.onExternalLinkBlocked(platform) },
+            onDrmError = { viewModel.onSpotifyDrmError() },
             onPageState = { url, title, isLoading, progress, canBack, canForward, isOffline ->
                 viewModel.onPageStateChanged(url, title, isLoading, progress, canBack, canForward, isOffline)
             },

@@ -6,8 +6,10 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -59,7 +61,9 @@ object WebViewController {
     private var adBlocker: AdBlockerEngine? = null
     private var lastSettings: BrowserSettings = BrowserSettings()
     private var activePlatform: MusicPlatform = MusicPlatform.YOUTUBE_MUSIC
+    private var hasReportedDrmError: Boolean = false
     private var onExternalBlockedCallback: ((MusicPlatform) -> Unit)? = null
+    private var onDrmErrorCallback: (() -> Unit)? = null
     private var onAdSkippedCallback: (() -> Unit)? = null
     private var onTrackUpdatedCallback: ((TrackInfo) -> Unit)? = null
     private var onBlockedCallback: ((BlockedEntry) -> Unit)? = null
@@ -75,12 +79,14 @@ object WebViewController {
         onAdSkipped: () -> Unit,
         onBlocked: (BlockedEntry) -> Unit,
         onExternalBlocked: (MusicPlatform) -> Unit,
+        onDrmError: () -> Unit = {},
         onPageState: (url: String, title: String, isLoading: Boolean, progress: Int, canBack: Boolean, canForward: Boolean, isOfflineError: Boolean) -> Unit,
     ) {
         onTrackUpdatedCallback = onTrackUpdated
         onAdSkippedCallback = onAdSkipped
         onBlockedCallback = onBlocked
         onExternalBlockedCallback = onExternalBlocked
+        onDrmErrorCallback = onDrmError
         onPageStateCallback = onPageState
     }
 
@@ -120,9 +126,13 @@ object WebViewController {
             )
             setBackgroundColor(android.graphics.Color.parseColor("#0B0B0F"))
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            isHorizontalScrollBarEnabled = false
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
             allowBackgroundPlayback = initialSettings.backgroundAudioEnabled
             keepScreenOn = initialSettings.keepScreenOn
 
+            setInitialScale(0)
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -131,7 +141,8 @@ object WebViewController {
                 allowFileAccess = false
                 allowContentAccess = false
                 loadWithOverviewMode = false
-                useWideViewPort = true
+                // Force exact real device dp width for Spotify so Desktop UA never lays out at 980px
+                useWideViewPort = (initialPlatform != MusicPlatform.SPOTIFY)
                 builtInZoomControls = false
                 displayZoomControls = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -265,7 +276,7 @@ object WebViewController {
 
                 override fun onPermissionRequest(request: PermissionRequest?) {
                     request ?: return
-                    // Grant protected media ID (Widevine DRM) strictly to YouTube Music and Spotify origins
+                    // Grant protected media ID (Widevine DRM) synchronously to YouTube Music and Spotify origins
                     val host = request.origin?.host?.lowercase(Locale.ROOT).orEmpty()
                     val isAllowedMusicOrigin =
                         host == "music.youtube.com" ||
@@ -274,15 +285,35 @@ object WebViewController {
                     val allowed = request.resources?.filter {
                         it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
                     }.orEmpty().toTypedArray()
-                    mainHandler.post {
-                        runCatching {
-                            if (isAllowedMusicOrigin && allowed.isNotEmpty()) {
-                                request.grant(allowed)
-                            } else {
-                                request.deny()
+                    runCatching {
+                        if (isAllowedMusicOrigin && allowed.isNotEmpty()) {
+                            request.grant(allowed)
+                        } else {
+                            request.deny()
+                        }
+                    }
+                }
+
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                    val msg = consoleMessage?.message().orEmpty()
+                    if (activePlatform == MusicPlatform.SPOTIFY && consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                        val lower = msg.lowercase(Locale.ROOT)
+                        if (
+                            lower.contains("eme") ||
+                            lower.contains("widevine") ||
+                            lower.contains("mediadrm") ||
+                            lower.contains("keysystem") ||
+                            lower.contains("playback disabled") ||
+                            lower.contains("drm")
+                        ) {
+                            Log.w("TuneShellSpotify", "DRM/EME error: ${msg.take(240)}")
+                            if (!hasReportedDrmError) {
+                                hasReportedDrmError = true
+                                mainHandler.post { onDrmErrorCallback?.invoke() }
                             }
                         }
                     }
+                    return super.onConsoleMessage(consoleMessage)
                 }
             }
 
@@ -305,10 +336,17 @@ object WebViewController {
             }
             val alreadyOnPlatform = currentHost == expectedHost || currentHost.endsWith(".$expectedHost")
             val targetUa = resolveUserAgent(view.context, platform, lastSettings)
+            val targetWideViewport = (platform != MusicPlatform.SPOTIFY)
             if (view.settings.userAgentString != targetUa) {
                 view.settings.userAgentString = targetUa
             }
+            if (view.settings.useWideViewPort != targetWideViewport) {
+                view.settings.useWideViewPort = targetWideViewport
+                view.settings.loadWithOverviewMode = false
+                view.setInitialScale(0)
+            }
             if (!alreadyOnPlatform) {
+                hasReportedDrmError = false
                 pause()
                 _trackState.value = TrackInfo()
                 view.stopLoading()

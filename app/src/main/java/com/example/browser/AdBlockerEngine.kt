@@ -87,9 +87,12 @@ class AdBlockerEngine(
             }
         }
 
-        // Never block Spotify DRM Widevine licenses, playback APIs, auth tokens, or init scopes
+        // Never block Spotify DRM Widevine licenses, playback APIs, auth tokens, sockets, or init scopes
         if (host.contains("spotify.com") && (
-                path.contains("widevine") ||
+                host.contains("dealer") ||
+                    host.contains("login5") ||
+                    host.contains("apresolve") ||
+                    path.contains("widevine") ||
                     path.contains("license") ||
                     path.contains("playback") ||
                     path.contains("connect-state") ||
@@ -284,13 +287,8 @@ class AdBlockerEngine(
             "imasdk.googleapis.com",
             "2mdn.net",
             "innovid.com",
-            // Spotify ad & telemetry hosts (audio CDN hosts are intentionally untouched)
+            // Spotify ad hosts (internal logging/telemetry & audio CDNs are untouched to prevent playback stalls)
             "adeventtracker.spotify.com",
-            "bloodhound.spotify.com",
-            "log.spotify.com",
-            "log2.spotify.com",
-            "analytics.spotify.com",
-            "crashdump.spotify.com",
             "pixel.spotify.com",
             "amazon-adsystem.com",
             "rubiconproject.com",
